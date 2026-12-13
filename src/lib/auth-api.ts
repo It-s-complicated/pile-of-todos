@@ -10,6 +10,7 @@ import {
   deleteSession,
   getSignInMode,
   githubAuthorizeUrl,
+  githubCallbackUrl,
   safeReturnTo,
   sessionCookie,
   SignInError,
@@ -54,7 +55,8 @@ export async function startGithubSignIn(returnTo: string): Promise<string> {
     return path
   }
 
-  return githubAuthorizeUrl(mode.github, createOAuthState(getDatabase(), path))
+  const redirectUri = githubCallbackUrl(requestEvent().request)
+  return githubAuthorizeUrl(mode.github, createOAuthState(getDatabase(), path), redirectUri)
 }
 
 /** Finishes a GitHub sign-in from the callback page's `code` and `state`. */
@@ -75,7 +77,8 @@ export async function completeGithubSignIn(code: string, state: string): Promise
   }
 
   try {
-    const { login } = await verifyGithubSignIn(mode.github, code)
+    const redirectUri = githubCallbackUrl(requestEvent().request)
+    const { login } = await verifyGithubSignIn(mode.github, code, redirectUri)
     startSession(login)
     return { ok: true, returnTo }
   } catch (error) {

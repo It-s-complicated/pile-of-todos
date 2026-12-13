@@ -8,6 +8,7 @@ import {
   findSession,
   getSignInMode,
   githubAuthorizeUrl,
+  githubCallbackUrl,
   safeReturnTo,
   sessionCookie,
   SESSION_TTL_MS,
@@ -118,14 +119,36 @@ describe('OAuth state', () => {
     expect(consumeOAuthState(db, late, now + 11 * 60 * 1000)).toBeNull()
   })
 
-  it('goes into the authorize URL', () => {
-    const url = new URL(githubAuthorizeUrl(github, 'the-state'))
+  it('goes into the authorize URL with optional redirect_uri', () => {
+    const url = new URL(
+      githubAuthorizeUrl(
+        github,
+        'the-state',
+        'https://14-todos.homelab.einzelmensch.de/auth/callback',
+      ),
+    )
     expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize')
     expect(Object.fromEntries(url.searchParams)).toEqual({
       client_id: 'client',
       state: 'the-state',
       allow_signup: 'false',
+      redirect_uri: 'https://14-todos.homelab.einzelmensch.de/auth/callback',
     })
+  })
+
+  it('derives the callback URL from forwarded proxy headers or request URL', () => {
+    const proxied = new Request('http://14-todos.homelab.einzelmensch.de/_server', {
+      headers: {
+        'x-forwarded-proto': 'https',
+        'x-forwarded-host': '14-todos.homelab.einzelmensch.de',
+      },
+    })
+    expect(githubCallbackUrl(proxied)).toBe(
+      'https://14-todos.homelab.einzelmensch.de/auth/callback',
+    )
+
+    const local = new Request('http://localhost:5173/_server')
+    expect(githubCallbackUrl(local)).toBe('http://localhost:5173/auth/callback')
   })
 })
 
@@ -138,10 +161,11 @@ describe('GitHub verification', () => {
     )
   }
 
-  it('accepts the allowed account', async () => {
+  it('accepts the allowed account and forwards redirect_uri', async () => {
     const fetchImpl = fakeGithub({ id: 42, login: 'octocat' })
+    const redirectUri = 'https://14-todos.homelab.einzelmensch.de/auth/callback'
 
-    await expect(verifyGithubSignIn(github, 'code', fetchImpl)).resolves.toEqual({
+    await expect(verifyGithubSignIn(github, 'code', redirectUri, fetchImpl)).resolves.toEqual({
       login: 'octocat',
     })
     const [, exchange] = fetchImpl.mock.calls[0]!
@@ -149,6 +173,7 @@ describe('GitHub verification', () => {
       client_id: 'client',
       client_secret: 'secret',
       code: 'code',
+      redirect_uri: redirectUri,
     })
     const [, lookup] = fetchImpl.mock.calls[1]!
     expect(lookup?.headers).toMatchObject({ Authorization: 'Bearer gho_token' })
@@ -156,7 +181,7 @@ describe('GitHub verification', () => {
 
   it('refuses any other account', async () => {
     await expect(
-      verifyGithubSignIn(github, 'code', fakeGithub({ id: 7, login: 'someone' })),
+      verifyGithubSignIn(github, 'code', undefined, fakeGithub({ id: 7, login: 'someone' })),
     ).rejects.toThrow('The GitHub account someone is not allowed to use this app.')
   })
 
@@ -164,7 +189,7 @@ describe('GitHub verification', () => {
     const offline = vi.fn<typeof fetch>(async () => {
       throw new TypeError('fetch failed')
     })
-    await expect(verifyGithubSignIn(github, 'code', offline)).rejects.toThrow(
+    await expect(verifyGithubSignIn(github, 'code', undefined, offline)).rejects.toThrow(
       'Could not reach GitHub. Try again in a moment.',
     )
   })
@@ -174,6 +199,7 @@ describe('GitHub verification', () => {
       verifyGithubSignIn(
         github,
         'code',
+        undefined,
         fakeGithub(null, {
           error: 'bad_verification_code',
           error_description: 'The code is wrong.',

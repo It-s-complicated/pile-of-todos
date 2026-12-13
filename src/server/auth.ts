@@ -176,14 +176,37 @@ export class SignInError extends Error {
 }
 
 /**
- * GitHub's authorize page. No scope: the public profile (ID and login) is all
- * the app reads. The callback URL is the one registered on the OAuth app.
+ * Builds the `/auth/callback` URL for the current request's origin, honoring
+ * `X-Forwarded-Proto` and `X-Forwarded-Host` behind a reverse proxy so
+ * production and PR preview deployments each return to their own origin.
  */
-export function githubAuthorizeUrl(github: GithubConfig, state: string): string {
+export function githubCallbackUrl(request: Request): string {
+  const url = new URL(request.url)
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+  const proto =
+    forwardedProto === 'http' || forwardedProto === 'https' ? `${forwardedProto}:` : url.protocol
+  const host = forwardedHost || request.headers.get('host')?.trim() || url.host
+  return `${proto}//${host}/auth/callback`
+}
+
+/**
+ * GitHub's authorize page. No scope: the public profile (ID and login) is all
+ * the app reads. Passing `redirectUri` lets preview deployments return to
+ * their own origin when the OAuth app has wildcard callback matching enabled.
+ */
+export function githubAuthorizeUrl(
+  github: GithubConfig,
+  state: string,
+  redirectUri?: string,
+): string {
   const url = new URL('https://github.com/login/oauth/authorize')
   url.searchParams.set('client_id', github.clientId)
   url.searchParams.set('state', state)
   url.searchParams.set('allow_signup', 'false')
+  if (redirectUri) {
+    url.searchParams.set('redirect_uri', redirectUri)
+  }
   return url.toString()
 }
 
@@ -194,6 +217,7 @@ export function githubAuthorizeUrl(github: GithubConfig, state: string): string 
 export async function verifyGithubSignIn(
   github: GithubConfig,
   code: string,
+  redirectUri?: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ login: string }> {
   const request: typeof fetch = async (input, init) => {
@@ -211,6 +235,7 @@ export async function verifyGithubSignIn(
       client_id: github.clientId,
       client_secret: github.clientSecret,
       code,
+      ...(redirectUri ? { redirect_uri: redirectUri } : {}),
     }),
   })
   const token = (await tokenResponse.json().catch(() => null)) as {
