@@ -100,6 +100,7 @@ describe('return path', () => {
     ['https://evil.example/', '/current'],
     ['//evil.example/', '/current'],
     ['/\\evil.example/', '/current'],
+    ['/a/..//evil.example/', '/current'],
     ['/auth/callback?code=1', '/current'],
     ['current', '/current'],
     [undefined, '/current'],

@@ -1,9 +1,8 @@
-import { mkdirSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { drizzle } from 'drizzle-orm/node-sqlite'
-import { migrate } from 'drizzle-orm/node-sqlite/migrator'
+
+import { openAndMigrate } from '../src/server/db/migrate.ts'
 
 export type ImportedTodoRow = {
   id: string
@@ -297,7 +296,7 @@ function currentIsoWeek(now: Temporal.PlainDate = Temporal.Now.plainDateISO()) {
 
 /**
  * Imports todos from a CSV string into the SQLite database at `databasePath`.
- * Runs Drizzle migrations first and inserts rows idempotently (`INSERT OR IGNORE`
+ * Runs Drizzle migrations first (backing up an existing database, as the server does) and inserts rows idempotently (`INSERT OR IGNORE`
  * on `id`) inside a single transaction.
  */
 export function importTodosCsv(
@@ -311,19 +310,9 @@ export function importTodosCsv(
   const rows = parseTodosCsv(csvContent)
   const migrationsFolder = options.migrationsFolder ?? resolve('drizzle')
 
-  if (options.databasePath !== ':memory:') {
-    mkdirSync(dirname(options.databasePath), { recursive: true })
-  }
-
-  const client = new DatabaseSync(options.databasePath)
+  // Backs an existing database up first if migrations are pending, as the server does.
+  const { client } = openAndMigrate(options.databasePath, migrationsFolder)
   try {
-    client.exec('PRAGMA journal_mode = WAL')
-    client.exec('PRAGMA foreign_keys = ON')
-    client.exec('PRAGMA busy_timeout = 5000')
-
-    const db = drizzle({ client })
-    migrate(db, { migrationsFolder })
-
     const insert = client.prepare(
       `INSERT OR IGNORE INTO todos (
         id, label, week_year, week_number, done, archived,

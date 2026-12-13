@@ -14,7 +14,7 @@ function createTodos() {
     deviceId: getCurrentDeviceId,
     fetchTodos,
     isOnline: () => navigator.onLine,
-    onUnauthorized: auth.markSignedOut,
+    onUnauthorized: () => stop(),
     queue: createOfflineTodoMutationQueue(),
     sendMutation: sendTodoMutation,
   })
@@ -27,7 +27,7 @@ function createTodos() {
 
   // Loading, sending and listening wait for a session; signed out, the
   // server would refuse them all. Queued changes stay queued meanwhile.
-  auth.whenSignedIn(() => {
+  function start() {
     started = true
     // Not in component tests: happy-dom has no EventSource.
     if (typeof EventSource !== 'undefined') {
@@ -35,7 +35,19 @@ function createTodos() {
     }
     // After the current render: the store writes signals as it loads.
     queueMicrotask(() => void store.start())
-  })
+  }
+
+  /** The server ended the session: stop listening until signed in again. */
+  function stop() {
+    auth.markSignedOut()
+    if (!started) return
+    started = false
+    live?.close()
+    live = null
+    auth.whenSignedIn(start)
+  }
+
+  auth.whenSignedIn(start)
 
   window.addEventListener('online', () => {
     setOnline(true)

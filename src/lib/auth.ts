@@ -5,6 +5,9 @@ import { getMe, signOut, startGithubSignIn, type Me } from '@/lib/auth-api'
 /** The last answer from `getMe`, so the app opens signed in while offline. */
 const ME_STORAGE_KEY = 'pile-of-todos-me'
 const SIGNED_OUT: Me = { signedIn: false, displayName: null }
+/** Without any answer yet, `getMe` is retried with backoff until one comes. */
+const RETRY_BASE_DELAY_MS = 5_000
+const RETRY_MAX_DELAY_MS = 60_000
 
 export type AuthStatus = 'unknown' | 'signed-in' | 'signed-out'
 
@@ -42,11 +45,32 @@ function createAuth() {
     }
   }
 
+  let failures = 0
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+
+  function load() {
+    clearTimeout(retryTimer)
+    retryTimer = undefined
+    getMe().then(
+      (next) => {
+        failures = 0
+        update(next)
+      },
+      () => {
+        // Offline or unreachable: keep trusting the cached answer. With none,
+        // the app can't tell signed in from signed out, so ask again.
+        if (current !== null) return
+        failures += 1
+        const delay = Math.min(RETRY_BASE_DELAY_MS * 2 ** (failures - 1), RETRY_MAX_DELAY_MS)
+        retryTimer = setTimeout(load, delay)
+      },
+    )
+  }
+
   // After the current render: `update` writes a signal.
-  queueMicrotask(() => {
-    getMe().then(update, () => {
-      // Offline or unreachable: keep trusting the cached answer.
-    })
+  queueMicrotask(load)
+  window.addEventListener('online', () => {
+    if (current === null) load()
   })
 
   return {

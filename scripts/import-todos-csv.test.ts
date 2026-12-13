@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 
+import { openAndMigrate } from '../src/server/db/migrate.ts'
 import { deriveWeekYear, importTodosCsv, parseCsv, parseTodosCsv } from './import-todos-csv.ts'
 
 const tempDirs: string[] = []
@@ -135,6 +136,21 @@ describe('parseTodosCsv & importTodosCsv', () => {
     expect(second.skipped).toBe(6)
     expect(second.counts.backlog).toBe(2)
     expect(second.counts.activeTotal).toBe(7)
+  })
+
+  it('backs up an existing database before applying pending migrations', () => {
+    const databasePath = makeTempDbPath()
+    const oldMigrations = join(dirname(databasePath), 'old-migrations')
+    cpSync('drizzle/20261122194140_init', join(oldMigrations, '20261122194140_init'), {
+      recursive: true,
+    })
+    openAndMigrate(databasePath, oldMigrations).client.close()
+
+    importTodosCsv(sampleCsv, { databasePath, today: Temporal.PlainDate.from('2026-12-13') })
+
+    expect(readdirSync(join(dirname(databasePath), 'backups'))).toEqual([
+      expect.stringMatching(/^pre-migration-2-\d+\.db$/),
+    ])
   })
 
   it('rejects missing required columns and invalid row values', () => {

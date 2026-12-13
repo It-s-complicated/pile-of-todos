@@ -58,7 +58,14 @@ export default function NewTodoForm(props: { currentWeek: Week }) {
     }
 
     const chosen = week()
-    const todoId = store.createTodo(result.output, chosen)
+    let todoId: string
+    try {
+      todoId = store.createTodo(result.output, chosen)
+    } catch (error) {
+      // Saving the queue failed (storage full or blocked): keep the draft.
+      setError(error instanceof Error ? error.message : 'Unable to create todo.')
+      return
+    }
 
     setLabel('')
     setWeek(props.currentWeek)

@@ -139,7 +139,10 @@ export function safeReturnTo(path: unknown): string {
   const base = 'http://app.invalid'
   try {
     const url = new URL(path, base)
-    if (url.origin !== base || url.pathname.startsWith('/auth/')) return DEFAULT_RETURN_TO
+    // Dot segments can turn `/a/..//host` into the protocol-relative `//host`.
+    if (url.origin !== base || url.pathname.startsWith('//') || url.pathname.startsWith('/auth/')) {
+      return DEFAULT_RETURN_TO
+    }
     return `${url.pathname}${url.search}${url.hash}`
   } catch {
     return DEFAULT_RETURN_TO
