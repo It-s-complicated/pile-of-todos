@@ -1,12 +1,12 @@
 FROM node:26-slim AS base
 
 WORKDIR /app
-RUN npm install -g pnpm@12.14.0
+RUN npm install -g pnpm@12.29.0
 
 FROM base AS builder
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile --ignore-scripts && pnpm rebuild esbuild
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
 RUN pnpm exec vp build
