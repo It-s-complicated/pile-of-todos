@@ -64,8 +64,8 @@ export default function AppShell(props: { children?: JSX.Element }) {
   })
 
   return (
-    <div class="min-h-screen text-on-surface">
-      <header class="sticky top-0 z-40 border-b border-outline-variant/10 bg-surface/80 backdrop-blur-2xl">
+    <div class="flex min-h-dvh flex-col text-on-surface">
+      <header class="sticky top-0 z-50 border-b border-outline-variant/10 bg-surface/80 backdrop-blur-2xl">
         <div class="mx-auto flex max-w-screen-2xl flex-nowrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5 lg:px-6">
           <Logo />
 
@@ -87,14 +87,14 @@ export default function AppShell(props: { children?: JSX.Element }) {
           </button>
 
           <nav
-            class="order-2 flex min-w-0 flex-1 scrollbar-none items-center gap-1 overflow-x-auto rounded-3xl border border-outline-variant/10 bg-surface-container-low/70 p-1 [-ms-overflow-style:none] sm:justify-center sm:bg-transparent sm:p-0 [&::-webkit-scrollbar]:hidden"
+            class="order-2 flex min-w-0 flex-1 scrollbar-none items-center overflow-x-auto rounded-3xl border border-outline-variant/10 bg-surface-container-low/70 p-1 [-ms-overflow-style:none] sm:justify-center sm:gap-1 sm:bg-transparent sm:p-0 [&::-webkit-scrollbar]:hidden"
             aria-label="Weekly planning views"
           >
             <For each={primaryViews}>
               {(item) => (
                 <a
                   href={item.path}
-                  class="group relative flex min-h-10 shrink-0 items-center justify-center rounded-2xl px-2 text-center text-caption font-medium text-on-surface-variant transition-all duration-200 hover:bg-surface-container hover:text-primary active:scale-[0.98] aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-primary sm:min-h-9 sm:rounded-lg sm:px-3 sm:text-control sm:aria-[current=page]:bg-transparent"
+                  class="group relative flex min-h-10 flex-auto items-center justify-center rounded-2xl px-1 text-center text-caption font-medium text-on-surface-variant transition-all duration-200 hover:bg-surface-container hover:text-primary active:scale-[0.98] aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-primary sm:min-h-9 sm:flex-none sm:rounded-lg sm:px-3 sm:text-control sm:aria-[current=page]:bg-transparent"
                 >
                   <span>{item.label}</span>
                   <span
@@ -113,7 +113,7 @@ export default function AppShell(props: { children?: JSX.Element }) {
               menuPanel = element
             }}
             id={MENU_PANEL_ID}
-            class="animate-menu-in absolute inset-x-0 top-full z-40"
+            class="animate-menu-in absolute inset-x-0 top-full max-h-[calc(100dvh-100%)] overflow-y-auto overscroll-contain"
             onFocusOut={(event) => {
               const next = event.relatedTarget
               if (next instanceof Node && event.currentTarget.contains(next)) return
@@ -157,12 +157,12 @@ export default function AppShell(props: { children?: JSX.Element }) {
       <Show when={isMenuOpen()}>
         <div
           aria-hidden="true"
-          class="fixed inset-0 z-30 bg-surface/20 backdrop-blur-[1px]"
+          class="fixed inset-0 z-40 bg-surface/20 backdrop-blur-[1px]"
           onClick={() => closeMenu()}
         />
       </Show>
 
-      <main class="mx-auto max-w-3xl px-4 pt-6 pb-80 sm:px-6 sm:pt-8 sm:pb-72 lg:px-0">
+      <main class="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-0">
         <Show when={!isAuthPage()}>
           <section class="mb-6 sm:mb-7">
             <h1 class="font-headline text-headline font-extrabold tracking-tight text-on-surface trim-both-cap-alphabetic sm:text-display">
@@ -209,7 +209,7 @@ export default function AppShell(props: { children?: JSX.Element }) {
           </Match>
           <Match when={auth.status() === 'signed-out'}>
             <AuthStatus
-              class="fixed bottom-3 left-1/2 z-40 w-[min(100%-1rem,48rem)] -translate-x-1/2 sm:bottom-4"
+              class="sticky bottom-3 z-30 mx-auto mb-3 w-[min(100%-1rem,48rem)] sm:bottom-4 sm:mb-4"
               showDetailsOnMobile
             />
           </Match>

@@ -1,7 +1,7 @@
 export default function Logo() {
   return (
     <div
-      class="shrink-0 font-headline leading-none"
+      class="shrink-0 font-headline leading-none max-[23rem]:hidden"
       role="img"
       aria-label='The logo for "Pile of Todos"'
     >

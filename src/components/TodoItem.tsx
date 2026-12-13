@@ -147,9 +147,9 @@ export default function TodoItem(props: TodoItemProps) {
                 id={inputId}
                 value={draft()}
                 aria-describedby={helpId}
-                rows={1}
+                rows={3}
                 maxlength={500}
-                class="min-h-11 w-full resize-none overflow-hidden rounded-2xl border border-outline-variant/10 bg-surface-container-highest px-3 py-2 text-body text-on-surface transition-colors duration-200 placeholder:text-on-surface-variant/70 hover:border-outline-variant/20 focus:border-primary/40 focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                class="block field-sizing-content max-h-40 min-h-11 w-full resize-none overflow-y-auto rounded-2xl border border-outline-variant/10 bg-surface-container-highest px-3 py-2 text-body text-on-surface transition-colors duration-200 placeholder:text-on-surface-variant/70 hover:border-outline-variant/20 focus:border-primary/40 focus:ring-2 focus:ring-primary/15 focus:outline-none"
                 onInput={(event) => setDraft(event.currentTarget.value)}
                 onBlur={() => saveEdit()}
                 onKeyDown={(event) => {
@@ -169,18 +169,13 @@ export default function TodoItem(props: TodoItemProps) {
             </div>
           </Show>
 
-          <Show when={!props.todo.done}>
+          <Show when={!props.todo.done && !isEditing()}>
             <button
               ref={(element) => {
                 editButton = element
               }}
               type="button"
-              class={[
-                'inline-flex min-h-8 shrink-0 items-center rounded-full px-2.5 text-tiny font-semibold tracking-label-wide text-on-surface-variant uppercase transition-[background-color,color,opacity,transform] duration-150 trim-both-cap-alphabetic hover:bg-surface-container-highest hover:text-primary focus:outline-none focus-visible:bg-surface-container-highest focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-primary/35 active:scale-95 sm:pointer-events-none sm:min-h-10 sm:justify-self-end sm:px-3.5 sm:opacity-0 sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100 sm:pointer-coarse:pointer-events-auto sm:pointer-coarse:opacity-100',
-                { 'pointer-events-none invisible': isEditing() },
-              ]}
-              aria-hidden={isEditing() ? 'true' : undefined}
-              tabindex={isEditing() ? -1 : undefined}
+              class="inline-flex min-h-8 shrink-0 items-center rounded-full px-2.5 text-tiny font-semibold tracking-label-wide text-on-surface-variant uppercase transition-[background-color,color,opacity,transform] duration-150 trim-both-cap-alphabetic hover:bg-surface-container-highest hover:text-primary focus:outline-none focus-visible:bg-surface-container-highest focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-primary/35 active:scale-95 sm:pointer-events-none sm:min-h-10 sm:justify-self-end sm:px-3.5 sm:opacity-0 sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100 sm:pointer-coarse:pointer-events-auto sm:pointer-coarse:opacity-100"
               aria-label={`Edit task label: ${props.todo.label}`}
               onClick={startEdit}
             >

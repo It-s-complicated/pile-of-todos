@@ -1,5 +1,6 @@
 import solid from '@solidjs/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
+import solidV2 from 'eslint-plugin-solid/configs/v2'
 import { fileRoutes } from 'filesystem-routing/vite'
 import { defineConfig, type Plugin } from 'vite-plus'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -94,6 +95,9 @@ export default defineConfig({
   },
   lint: {
     plugins: ['unicorn', 'typescript', 'oxc', 'vitest'],
+    jsPlugins: ['eslint-plugin-solid'],
+    settings: solidV2.settings,
+    rules: solidV2.rules,
     ignorePatterns: [
       '.agents/**',
       '.opencode/**',
@@ -169,6 +173,7 @@ export default defineConfig({
           name: 'dom',
           include: ['src/**/*.test.tsx'],
           environment: './src/test/happy-dom-environment.ts',
+          setupFiles: ['./src/test/solid-diagnostics.ts'],
         },
       },
     ],

@@ -1,5 +1,5 @@
-import { useNavigate, useSearchParams } from '@solidjs/router'
-import { Show, createEffect, createSignal, createUniqueId, flush } from 'solid-js'
+import { useLocation, useNavigate, useSearchParams } from '@solidjs/router'
+import { Show, createEffect, createMemo, createSignal, createUniqueId, flush } from 'solid-js'
 import * as v from 'valibot'
 
 import { todoLabelSchema } from '@/db/collections'
@@ -20,22 +20,29 @@ const SHARE_PARAMS = ['share_title', 'share_text', 'share_url'] as const
 export default function NewTodoForm(props: { currentWeek: Week }) {
   const store = useTodos()
   const navigate = useNavigate()
-  const [search, setSearch] = useSearchParams()
+  const location = useLocation()
+  const [, setSearch] = useSearchParams()
+  // Router 2.0.1 lazily creates per-key query memos on an ancestor owner.
+  // Keep the read here in the composer and let the router merge writes.
+  const search = createMemo(() => new URLSearchParams(location.search))
   const id = createUniqueId()
   const [label, setLabel] = createSignal('')
-  const [week, setWeek] = createSignal<Week | null>(props.currentWeek)
+  const [week, setWeek] = createSignal<Week | null>(() => props.currentWeek)
   const [error, setError] = createSignal<string | null>(null)
   let input: HTMLTextAreaElement | undefined
 
   createEffect(
-    () => search.add,
+    () => search().get('add'),
     (add) => {
       if (add === '1') input?.focus()
     },
   )
 
   createEffect(
-    () => getSharedTodoLabel(search),
+    () =>
+      getSharedTodoLabel(
+        Object.fromEntries(SHARE_PARAMS.map((key) => [key, search().getAll(key)])),
+      ),
     (shared) => {
       if (!shared) return
 
@@ -77,14 +84,14 @@ export default function NewTodoForm(props: { currentWeek: Week }) {
 
   return (
     <form
-      class="fixed bottom-3 left-1/2 z-40 w-[min(100%-1rem,48rem)] -translate-x-1/2 sm:bottom-4"
+      class="sticky bottom-3 z-30 mx-auto mb-3 w-[min(100%-1rem,48rem)] sm:bottom-4 sm:mb-4"
       autocomplete="off"
       onSubmit={(event) => {
         event.preventDefault()
         submit()
       }}
     >
-      <div class="rounded-3xl border border-outline-variant/10 bg-surface-container/90 p-3 shadow-floating backdrop-blur-2xl sm:p-3.5">
+      <div class="max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-outline-variant/10 bg-surface-container/90 p-3 shadow-floating backdrop-blur-2xl sm:p-3.5">
         <Show when={error()}>
           {(message) => (
             <div
@@ -97,7 +104,7 @@ export default function NewTodoForm(props: { currentWeek: Week }) {
           )}
         </Show>
 
-        <div class="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div class="grid grid-cols-1 items-end gap-3 min-[30rem]:grid-cols-[minmax(0,1fr)_auto]">
           <div class="space-y-1.5">
             <label
               for={`${id}-new`}
@@ -115,7 +122,7 @@ export default function NewTodoForm(props: { currentWeek: Week }) {
               placeholder="What needs to be done?"
               rows={1}
               required
-              class="max-h-40 min-h-12 w-full resize-y rounded-2xl border border-outline-variant/10 bg-surface-container-highest px-4 py-3 text-body text-on-surface focus:border-primary/40 focus:ring-2 focus:ring-primary/15 focus:outline-none"
+              class="block field-sizing-content max-h-40 min-h-13 w-full resize-y rounded-2xl border border-outline-variant/10 bg-surface-container-highest px-4 py-3 text-body text-on-surface focus:border-primary/40 focus:ring-2 focus:ring-primary/15 focus:outline-none"
               onInput={(event) => setLabel(event.currentTarget.value)}
               onKeyDown={(event) => {
                 const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
@@ -128,7 +135,7 @@ export default function NewTodoForm(props: { currentWeek: Week }) {
           </div>
           <button
             type="submit"
-            class="inline-flex h-12 w-full items-center justify-center rounded-2xl bg-primary px-5 py-0 text-control font-semibold tracking-label whitespace-nowrap text-on-primary uppercase transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary-high hover:shadow-primary-lift active:translate-y-0 sm:w-auto"
+            class="inline-flex h-12 w-full items-center justify-center rounded-2xl bg-primary px-5 py-0 text-control font-semibold tracking-label whitespace-nowrap text-on-primary uppercase transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary-high hover:shadow-primary-lift active:translate-y-0 min-[30rem]:h-13 min-[30rem]:w-auto"
           >
             Add Task
           </button>

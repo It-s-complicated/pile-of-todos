@@ -1,47 +1,45 @@
 {
-  "version": 1,
   "skills": {
     "designing-entities": {
-      "source": "electric-sql/electric",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "packages/agents-runtime/skills/designing-entities/SKILL.md",
-      "computedHash": "cfec34350680cec7b2f06d0c58c8470162934d74bd4e941773c78b1cee19a9ef"
+      "source": "electric-sql/electric",
+      "sourceType": "github"
     },
     "entity-stream-queries": {
-      "source": "electric-sql/electric",
-      "sourceType": "github",
+      "commit": "3f9809fb0bd894cb74470d434749673492ad7acf",
+      "computedHash": "42ad0826911dc8a5c233c0b400d8190909a3db8bee9af75effb03b29c8845ffb",
       "skillPath": "packages/agents-runtime/skills/entity-stream-queries/SKILL.md",
-      "computedHash": "3d0af5c562adeb410270b36e904f9daeb313bacd7c6d9857f57ece35d8180e28"
+      "source": "electric-sql/electric",
+      "sourceType": "github"
     },
     "formisch": {
-      "source": "open-circle/agent-skills",
-      "sourceType": "github",
+      "commit": "ea150d8fc3a856801256308b3a83ed79cb3ff3a4",
+      "computedHash": "eaba41ef4fc50162e7552d9463561847c4f8427519af1a4343d53b33513246fe",
       "skillPath": "skills/formisch/SKILL.md",
-      "computedHash": "0eeaf64db54553d0e98e24fea386adc1889aa443cbc2b00f40149121398c4e0b"
+      "source": "open-circle/agent-skills",
+      "sourceType": "github"
     },
     "impeccable": {
-      "source": "pbakaus/impeccable",
-      "sourceType": "github",
+      "commit": "b6f94b3a206a42612e5550ddeb96342cd05ec9ff",
+      "computedHash": "0634d05b0db7b63057386f22005717c2a4757426b2e719817d6092c738cb6cd2",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
-      "computedHash": "48c4ab7f348a752e62e49b9954cc852cc8b93d6a686f09a107bfac737ca4153c"
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
     },
     "supabase": {
-      "source": "supabase/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/supabase/SKILL.md",
-      "computedHash": "583344c20e90f3654dbb0632f088d89fd9f1dde8ac85e8a644dd12eee59b1380"
-    },
-    "supabase-postgres-best-practices": {
       "source": "supabase/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
-      "computedHash": "e14e276241805c97dbcfe40dcbea1a3035269cc7293cac4b1832dda41a835e60"
+      "sourceType": "github"
     },
     "valibot": {
-      "source": "open-circle/agent-skills",
-      "sourceType": "github",
+      "commit": "ea150d8fc3a856801256308b3a83ed79cb3ff3a4",
+      "computedHash": "5792dc3f1fe0d09b69be700a75b3ea643ce7ed97fba659082f5da2f7f024ea12",
       "skillPath": "skills/valibot/SKILL.md",
-      "computedHash": "6798b923c1bbe9b07cb8c40470ada09c377d666045caefda90d95577e16e8744"
+      "source": "open-circle/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

@@ -252,6 +252,7 @@ describe('App', () => {
       edit.click()
       const field = await waitFor(() => getBySelector<HTMLTextAreaElement>('main textarea'))
       expect(document.activeElement).toBe(field)
+      expect(edit.isConnected).toBe(false)
       await type(field, 'Water the plants')
       press(field, 'Enter')
 
@@ -264,6 +265,7 @@ describe('App', () => {
       press(again, 'Escape')
 
       await waitFor(() => expect(document.querySelector('main textarea')).toBeNull())
+      expect(document.activeElement).toBe(getByLabel('Edit task label: Water the plants'))
       expect(todoLabels()).toEqual(['Water the plants'])
     })
 

@@ -1,14 +1,21 @@
 # Solid Conventions
 
 SolidJS 2 differs from 1.x and from React in ways that compile fine and fail
-at runtime. Read `node_modules/solid-js/skills/solid-2.0/SKILL.md` before
-changing components; the full reference is `node_modules/solid-js/CHEATSHEET.md`.
+at runtime. Before editing Solid code, read the installed primer at
+`node_modules/solid-js/skills/solid-2.0/SKILL.md` and check unfamiliar APIs
+against `node_modules/solid-js/CHEATSHEET.md`. Both match the installed version.
+The [Solid 2 documentation index](https://docs.solidjs.com/llms.txt) links
+to individual guides in Markdown.
 
 ## Components
 
 - Function components in `.tsx`, PascalCase file and function names.
 - Props are values at the call site (`<Row todo={todo()} />`), never
   accessors. Don't destructure props; read `props.x`.
+- Components run once. Read changing values in JSX, memos or effect computations.
+  In `createEffect(compute, apply)`, track dependencies in `compute` and do
+  side effects in `apply`. Give complex computations a `name` for diagnostics.
+- Use `class={['base', { active: isActive() }]}` for conditional classes.
 - DOM attributes are the HTML names: `maxlength`, `tabindex`, `class`. ARIA
   attributes take strings (`aria-pressed={done ? 'true' : 'false'}`).
 - Icons come from `@lucide/solid` (not `lucide-solid`).
@@ -76,6 +83,10 @@ never bare week numbers.
 
 ## Tests
 
+- The DOM project wraps each test in `captureArtifact` and checks
+  `expectNoDiagnostics` in `src/test/solid-diagnostics.ts`. For a rerun budget,
+  capture the specific interaction with attribution enabled and assert on a
+  named scope. See the `agent-loops` skill in `@solidjs/diagnostics`.
 - `.test.ts` runs in Node, `.test.tsx` in happy-dom (two Vitest projects in
   `vite.config.ts`; the Solid plugin compiles each for its environment).
   The DOM comes from `src/test/happy-dom-environment.ts`, not Vitest's

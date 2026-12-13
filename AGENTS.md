@@ -33,7 +33,27 @@ The move from Vue, TanStack DB, Supabase and Netlify is in progress; see
 - [Styling](.agents/styling.md)
 - [Architecture](.agents/architecture.md)
 
+## Solid 2 development
+
+The [official template](https://github.com/solidjs/templates/blob/main/solid-v2/fullstack/AGENTS.md)
+embeds the Solid primer. Use the installed primer mapped below and
+`node_modules/solid-js/CHEATSHEET.md` for the versions in this project.
+
+- Pass values as props and read them in JSX or tracked computations. Keep
+  effects split into `createEffect(compute, apply)`. Update Solid stores through
+  a draft callback. Todo writes still go through `useTodos()`.
+- `vp check` runs the Solid v2 preset through Oxlint. `vp run test --project dom`
+  fails on Solid diagnostics during component tests. Look up the reported
+  code in the repair guide below and fix its cause.
+- For live captures, run `vp dev` with one app tab open. Check
+  `GET /__solid/diagnostics` for connected clients. POST `{"method":"begin"}`,
+  reproduce one interaction, then POST `{"method":"end"}` to the same endpoint.
+  Give signals, memos and effects descriptive names to make reruns traceable.
+
 # Skill mappings - when working in these areas, load the linked skill file into context.
+
+Use `.agents/skills/` for skills installed in this repository. Pass
+`--agent universal` to `pnpx skills add` and `pnpx skills install` to use that directory.
 
 skills:
 
@@ -41,6 +61,8 @@ skills:
   load: "node_modules/solid-js/skills/solid-2.0/SKILL.md"
 - task: "fixing a Solid dev diagnostic ([CODE] message in the console)"
   load: "node_modules/solid-js/skills/reactivity-diagnostics/SKILL.md"
+- task: "verifying Solid reactivity or investigating unnecessary recomputations"
+  load: "node_modules/@solidjs/diagnostics/skills/agent-loops/SKILL.md"
 - task: "working on Valibot schemas or transport validation"
   load: ".agents/skills/valibot/SKILL.md"
 

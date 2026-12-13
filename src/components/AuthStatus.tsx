@@ -27,7 +27,7 @@ export default function AuthStatus(props: { class?: string; showDetailsOnMobile?
   return (
     <div class={['flex flex-col gap-2', props.class]}>
       <div class="flex items-center gap-3 rounded-3xl border border-outline-variant/10 bg-surface-container/80 px-4 py-3 text-left shadow-surface-rest backdrop-blur-xl">
-        <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-primary">
+        <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-primary max-sm:hidden">
           <CircleUserRound class="size-5" stroke-width={1.8} aria-hidden="true" />
         </div>
 
@@ -40,7 +40,7 @@ export default function AuthStatus(props: { class?: string; showDetailsOnMobile?
             Personal
           </p>
           <p
-            class="truncate text-supporting text-on-surface"
+            class="text-supporting wrap-anywhere text-on-surface sm:truncate"
             role="status"
             aria-live="polite"
             aria-atomic="true"
