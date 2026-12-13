@@ -1,128 +1,176 @@
+import solid from '@solidjs/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
-import vue from '@vitejs/plugin-vue'
-import UnpluginFonts from 'unplugin-fonts/vite'
-import { defineConfig } from 'vite-plus'
+import { fileRoutes } from 'filesystem-routing/vite'
+import { defineConfig, type Plugin } from 'vite-plus'
 import { VitePWA } from 'vite-plugin-pwa'
 import { qrcode } from 'vite-plugin-qrcode'
-import vitePluginVueDevTools from 'vite-plugin-vue-devtools'
-import netlify from '@netlify/vite-plugin'
-import VueRouter from 'vue-router/vite'
-import { analyzer } from 'vite-bundle-analyzer'
-import { fileURLToPath, URL } from 'node:url'
+
+const pwa = VitePWA({
+  // Start mode builds the client into dist/client; the plugin would
+  // otherwise use the top-level outDir (dist).
+  outDir: 'dist/client',
+  registerType: 'autoUpdate',
+  // src/client-setup.ts registers the worker: start mode has no authored
+  // index.html to inject a script into, and plain registration avoids the
+  // workbox-window dependency.
+  injectRegister: false,
+  includeAssets: ['favicon.svg', 'icon.svg', 'github.svg'],
+  workbox: {
+    // The OAuth callback is a client page, so every navigation can fall back
+    // to the shell. Server routes are only ever fetched, never navigated to.
+    navigateFallbackDenylist: [/^\/api\//, /^\/_server/],
+  },
+  manifest: {
+    name: 'Pile of Todos',
+    short_name: 'Pile of Todos',
+    start_url: '/',
+    display: 'standalone',
+    background_color: '#0c0e10',
+    theme_color: '#0c0e10',
+    share_target: {
+      action: '/backlog',
+      method: 'GET',
+      params: { title: 'share_title', text: 'share_text', url: 'share_url' },
+    },
+    shortcuts: [
+      {
+        name: 'Add task',
+        short_name: 'Add task',
+        description: 'Capture a new todo',
+        url: '/current?add=1',
+      },
+    ],
+    icons: [
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+    ],
+  },
+})
+
+// Only the browser bundle gets a manifest and service worker, not the
+// server build.
+for (const plugin of pwa.flat()) {
+  ;(plugin as Plugin).applyToEnvironment = (environment) => environment.name === 'client'
+}
+
+/**
+ * Start mode prerenders `dist/client/index.html` in a post `buildApp` hook,
+ * after vite-plugin-pwa has already written `sw.js`. Without this step the
+ * shell is missing from the precache while the navigation fallback points at
+ * it, and the service worker fails to install. Regenerate the worker once the
+ * shell exists. Must stay after `solid()` in the plugin list.
+ */
+function serviceWorkerAfterShell(): Plugin {
+  return {
+    name: 'pile-of-todos:service-worker-after-shell',
+    apply: 'build',
+    buildApp: {
+      order: 'post',
+      async handler() {
+        const api = pwa
+          .flat()
+          .map((plugin) => (plugin as Plugin & { api?: { generateSW(): Promise<void> } }).api)
+          .find((candidate) => candidate !== undefined)
+
+        if (!api) {
+          throw new Error('vite-plugin-pwa API not found')
+        }
+
+        await api.generateSW()
+      },
+    },
+  }
+}
 
 export default defineConfig({
   server: {
     watch: {
-      ignored: ['**/browser-data/**'],
+      ignored: ['**/browser-data/**', '**/data/**'],
     },
   },
   staged: {
     '*': 'vp check --fix',
   },
   lint: {
-    plugins: ['unicorn', 'typescript', 'oxc', 'vue', 'vitest'],
-    ignorePatterns: ['.agents/**', '.opencode/**', 'docs/**', 'src/*.d.ts'],
+    plugins: ['unicorn', 'typescript', 'oxc', 'vitest'],
+    ignorePatterns: [
+      '.agents/**',
+      '.opencode/**',
+      'docs/**',
+      'drizzle/**',
+      '*.gen.d.ts',
+      'solid-env.d.ts',
+    ],
     categories: {
       correctness: 'error',
-      // suspicious: 'warn',
-      // perf: 'warn',
     },
     options: { typeAware: true, typeCheck: true },
   },
   fmt: {
-    ignorePatterns: ['.agents/**', '.opencode/**', 'docs/**', 'src/*.d.ts'],
+    ignorePatterns: [
+      '.agents/**',
+      '.opencode/**',
+      'docs/**',
+      'drizzle/**',
+      '*.gen.d.ts',
+      'solid-env.d.ts',
+    ],
     singleQuote: true,
     semi: false,
     experimentalTailwindcss: {
       stylesheet: './src/style.css',
-      attributes: [':class'],
+      attributes: ['class'],
     },
   },
   plugins: [
-    netlify({
-      // This frontend-only app has no Edge Functions to emulate.
-      edgeFunctions: { enabled: false },
+    solid({
+      // Client start mode: a prerendered shell rendered in the browser, plus
+      // a Node server for server functions and API routes.
+      ssr: false,
+      start: {
+        middleware: './src/middleware.ts',
+        clientSetup: './src/client-setup.ts',
+        nodeServer: true,
+      },
+      serverFunctions: true,
+      // Also compile the `?pick=` route modules emitted by fileRoutes.
+      extensions: ['.jsx', '.tsx'],
     }),
-    analyzer({ enabled: false }),
-    vitePluginVueDevTools(),
-    VueRouter({
-      dts: 'src/route-map.d.ts',
-    }),
-    vue(),
+    fileRoutes({ httpMethods: true, types: 'src/file-routes.gen.d.ts' }),
     tailwindcss(),
-    UnpluginFonts({
-      google: {
-        families: [
-          {
-            name: 'Fraunces',
-            styles: 'opsz,wght@9..144,600..800',
-          },
-          {
-            name: 'Atkinson Hyperlegible Next',
-            styles: 'wght@400..700',
-          },
-        ],
-      },
-    }),
-    VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
-      manifest: {
-        name: 'Pile of Todos',
-        short_name: 'Pile of Todos',
-        start_url: '/',
-        display: 'standalone',
-        background_color: '#0c0e10',
-        theme_color: '#0c0e10',
-        share_target: {
-          action: '/backlog',
-          method: 'GET',
-          params: { title: 'share_title', text: 'share_text', url: 'share_url' },
-        },
-        shortcuts: [
-          {
-            name: 'Add task',
-            short_name: 'Add task',
-            description: 'Capture a new todo',
-            url: '/current?add=1',
-          },
-        ],
-        icons: [
-          {
-            src: '/icon-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any maskable',
-          },
-          {
-            src: '/icon-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any maskable',
-          },
-          {
-            src: '/icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
-          },
-        ],
-      },
-    }),
+    pwa,
+    serviceWorkerAfterShell(),
     qrcode(),
   ],
-
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@': new URL('./src', import.meta.url).pathname,
     },
   },
+  build: {
+    target: 'esnext',
+  },
   test: {
-    // Vitest v4 compatibility: preserve mock call history.
-    // Remove after tests no longer rely on calls from setup or earlier tests.
-    // https://viteplus.dev/guide/vitest-v5#remove-unneeded-compatibility-settings
-    // https://vitest.dev/guide/migration/#clearmocks-is-enabled-by-default
-    clearMocks: false,
-    include: ['src/**/*.test.ts'],
+    // The Solid plugin compiles for the environment: server code and the
+    // store run under Node, components in a browser-like DOM.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          include: ['src/**/*.test.tsx'],
+          environment: './src/test/happy-dom-environment.ts',
+        },
+      },
+    ],
   },
 })

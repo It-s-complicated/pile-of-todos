@@ -15,7 +15,7 @@
 
 - Use `Partial<T>` for update operations
 - Prefer explicit return types on exported functions
-- Define props with `defineProps<{ prop: Type }>()` syntax
+- Type component props on the parameter: `function Row(props: { todo: Todo })`
 
 ## Naming
 

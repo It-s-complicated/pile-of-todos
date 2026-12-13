@@ -1,5 +1,4 @@
 import type { InferOutput } from 'valibot'
-import { env } from '@/lib/env'
 import {
   boolean,
   maxLength,
@@ -31,6 +30,8 @@ const epochMillisecondsSchema = pipe(
 export const todoSchema = object({
   id: pipe(string(), minLength(1)),
   label: todoLabelSchema,
+  /** The ISO week's year and number; both null for the backlog. */
+  weekYear: nullable(number()),
   weekNumber: nullable(number()),
   done: boolean(),
   archived: boolean(),
@@ -43,14 +44,30 @@ export const todoSchema = object({
 
 export type Todo = InferOutput<typeof todoSchema>
 
-/**
- * Gets the device ID for tracking which device created/modified todos
- */
-function getDeviceId(): string {
-  return env.deviceId
-}
+const DEVICE_ID_STORAGE_KEY = 'pile-of-todos-device-id'
 
-// Helper to get device ID for tracking
+let deviceId: string | undefined
+
+/**
+ * A random ID per browser, generated once and kept in localStorage. It tags
+ * mutations with the device that made them; it is not an identity.
+ */
 export function getCurrentDeviceId(): string {
-  return getDeviceId()
+  if (deviceId) {
+    return deviceId
+  }
+
+  try {
+    deviceId = localStorage.getItem(DEVICE_ID_STORAGE_KEY) ?? undefined
+
+    if (!deviceId) {
+      deviceId = crypto.randomUUID()
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, deviceId)
+    }
+  } catch {
+    // Storage can be unavailable (private mode, tests); keep an in-memory ID.
+    deviceId ??= crypto.randomUUID()
+  }
+
+  return deviceId
 }

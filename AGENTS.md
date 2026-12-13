@@ -1,51 +1,48 @@
 # AI Todo App
 
-A Vue 3 + TanStack DB todo application with weekly planning features.
+A SolidJS 2 todo application with weekly planning features, served by a small
+Node server with SQLite. Single user. Runs locally without any secret.
 
 ## Commands
 
-- `npm run dev` - Start Vite development server (http://localhost:5173)
-- `npm run build` - Run TypeScript type check and build for production
-- `npm run preview` - Preview production build locally
-- `npx vue-tsc --noEmit` - Run TypeScript type checking without emitting files
+- `vp dev` - Start the development server (http://localhost:5173)
+- `vp check` - Format, lint and type check
+- `vp test` - Run the tests
+- `vp build` - Build client, prerendered shell, service worker and Node server into `dist/`
+- `pnpm start` - Run the production server (`dist/server/node.js`, port 3000)
+- `pnpm migrate:generate` - Generate a migration after a schema change
 
 ## Tech Stack
 
-- **Framework**: Vue 3.5+ with Composition API and Vue Router 5 typed routing
-- **Build Tooling**: Vite+
-- **Data Layer**: TanStack DB (`@tanstack/vue-db`) with a durable localStorage mutation queue and Valibot validation
-- **Sync/Backend**: `@supabase-labs/tanstack-db`, Supabase Auth, Realtime, RPCs, and Postgres
-- **Database Tooling**: Drizzle ORM + Drizzle Kit for schema and migrations
-- **Styling**: Tailwind CSS 4.2+ via `@tailwindcss/vite`, plus `unplugin-fonts`
-- **Language/Tooling**: TypeScript 7, `vue-tsc`, Oxlint, and OXC formatter
+- **Framework**: SolidJS 2 (`solid-js`, `@solidjs/web`) with `@solidjs/router` 2 file routes
+- **Server**: `@solidjs/vite-plugin` start mode (client rendering, server functions, API routes, Node server)
+- **Data**: SQLite via `node:sqlite` and Drizzle ORM/Kit 1.0; Valibot validation; durable localStorage mutation queue in the browser
+- **Build Tooling**: Vite+ (`vp`)
+- **Styling**: Tailwind CSS 4 via `@tailwindcss/vite`
+- **PWA**: `vite-plugin-pwa` (generateSW)
+- **Language/Tooling**: TypeScript 7, Oxlint, Oxfmt, Node 26
+
+The move from Vue, TanStack DB, Supabase and Netlify is in progress; see
+`docs/plans/2026-11-22-supabase-to-coolify-sqlite-migration.md`.
 
 ## Guidelines
 
-- [Vue Conventions](.agents/vue-conventions.md)
+- [Solid Conventions](.agents/solid-conventions.md)
 - [TypeScript](.agents/typescript.md)
 - [Database](.agents/database.md)
-- [Supabase + TanStack DB](.agents/supabase-tanstack-db.md)
 - [Styling](.agents/styling.md)
 - [Architecture](.agents/architecture.md)
-
-<!-- intent-skills:start -->
 
 # Skill mappings - when working in these areas, load the linked skill file into context.
 
 skills:
 
-- task: "working on Vue 3 todo views, composables, and live queries"
-  load: "node_modules/@tanstack/vue-db/skills/vue-db/SKILL.md"
-- task: "working on Supabase Auth, PostgREST, Realtime, RLS, or RPCs"
-  load: ".agents/skills/supabase/SKILL.md"
+- task: "working on SolidJS components, reactivity, routes, or server functions"
+  load: "node_modules/solid-js/skills/solid-2.0/SKILL.md"
+- task: "fixing a Solid dev diagnostic ([CODE] message in the console)"
+  load: "node_modules/solid-js/skills/reactivity-diagnostics/SKILL.md"
 - task: "working on Valibot schemas or transport validation"
   load: ".agents/skills/valibot/SKILL.md"
-- task: "updating Postgres schema, privileges, RLS, or migrations"
-  load: ".agents/skills/supabase-postgres-best-practices/SKILL.md"
-
-<!-- intent-skills:end -->
-
-<!--VITE PLUS START-->
 
 # Using Vite+, the Unified Toolchain for the Web
 

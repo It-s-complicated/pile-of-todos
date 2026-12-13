@@ -153,6 +153,18 @@ body::before {
   }
 }
 
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes shake {
   0%,
   100% {
@@ -182,6 +194,12 @@ body::before {
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.animate-menu-in {
+  animation-name: menuIn;
+  animation-duration: 150ms;
+  animation-timing-function: ease-out;
+}
+
 .animate-shake {
   animation-name: shake;
   animation-duration: 300ms;
@@ -196,6 +214,114 @@ body::before {
 
 @utility trim-both-cap-alphabetic {
   text-box: trim-both cap alphabetic;
+}
+
+/* The week select (WeekSelect.tsx): a styled native picker where the
+   browser supports customizable selects, the plain select elsewhere. */
+.week-select {
+  color-scheme: dark;
+}
+
+.week-select option {
+  background-color: var(--color-surface-container-highest);
+  color: var(--color-on-surface);
+}
+
+@supports (appearance: base-select) {
+  .week-select,
+  .week-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .week-select {
+    background-image: none;
+    inline-size: 100%;
+    padding-inline: 1rem 0.7rem;
+  }
+
+  .week-select:open {
+    border-color: color-mix(in srgb, var(--color-primary) 46%, transparent);
+    box-shadow: 0 0 0 2px rgb(184 203 193 / 0.14);
+  }
+
+  .week-select::picker-icon {
+    color: var(--color-on-surface-variant);
+    transition:
+      rotate 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .week-select:hover::picker-icon,
+  .week-select:open::picker-icon {
+    color: var(--color-primary);
+  }
+
+  .week-select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  .week-select::picker(select) {
+    min-inline-size: anchor-size(width);
+    margin-block: 0.35rem;
+    border: 1px solid color-mix(in srgb, var(--color-outline) 34%, transparent);
+    border-radius: 0.875rem;
+    background: linear-gradient(
+      180deg,
+      var(--color-surface-container-highest) 0%,
+      var(--color-surface-container-high) 100%
+    );
+    box-shadow: var(--shadow-overlay);
+    padding: 0.45rem;
+  }
+
+  .week-select option {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.625rem;
+    min-block-size: 2.55rem;
+    border-radius: 0.625rem;
+    padding: 0.625rem 0.8rem;
+    background-color: transparent;
+    color: var(--color-on-surface);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    transition:
+      background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .week-select option + option {
+    margin-block-start: 0.2rem;
+  }
+
+  .week-select option::checkmark {
+    content: '';
+    inline-size: 0.46rem;
+    block-size: 0.46rem;
+    border-radius: 9999px;
+    background-color: currentColor;
+    box-shadow: 0 0 0 3px rgb(184 203 193 / 0.14);
+  }
+
+  .week-select option:not(:checked)::checkmark {
+    opacity: 0;
+  }
+
+  .week-select option:hover,
+  .week-select option:focus {
+    background-color: color-mix(in srgb, var(--color-primary-container) 34%, transparent);
+    color: var(--color-on-primary-container);
+  }
+
+  .week-select option:checked {
+    background-color: color-mix(in srgb, var(--color-primary-container) 62%, transparent);
+    color: var(--color-on-primary-container);
+  }
+
+  .week-select option:disabled {
+    color: color-mix(in srgb, var(--color-on-surface-variant) 52%, transparent);
+  }
 }
 
 ::-webkit-scrollbar {
