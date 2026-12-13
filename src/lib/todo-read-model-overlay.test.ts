@@ -8,6 +8,7 @@ import { mergeTodoReadModel } from './todo-read-model-overlay.ts'
 const confirmedTodo: Todo = {
   id: '11111111-1111-4111-8111-111111111111',
   label: 'Confirmed todo',
+  weekYear: 2026,
   weekNumber: 12,
   done: false,
   archived: false,
@@ -71,6 +72,7 @@ test('mergeTodoReadModel keeps optimistic creates visible until snapshot confirm
           label: createdTodo.label,
           updatedAt: createdTodo.updatedAt,
           weekNumber: createdTodo.weekNumber,
+          weekYear: createdTodo.weekYear,
         },
       },
       queuedAt: 10,

@@ -6,35 +6,12 @@ import {
   createOfflineTodoMutationQueue,
   getOfflineTodoMutationPartitionKey,
 } from './offline-todo-mutation-queue.ts'
-
-function createMemoryStorage(): Storage {
-  const values = new Map<string, string>()
-
-  return {
-    get length() {
-      return values.size
-    },
-    clear() {
-      values.clear()
-    },
-    getItem(key) {
-      return values.get(key) ?? null
-    },
-    key(index) {
-      return [...values.keys()][index] ?? null
-    },
-    removeItem(key) {
-      values.delete(key)
-    },
-    setItem(key, value) {
-      values.set(key, value)
-    },
-  }
-}
+import { createMemoryStorage } from '@/test/memory-storage'
 
 const queuedTodo: Todo = {
   id: '11111111-1111-4111-8111-111111111111',
   label: 'Queued todo',
+  weekYear: 2026,
   weekNumber: 12,
   done: false,
   archived: false,
@@ -69,6 +46,7 @@ test('createOfflineTodoMutationQueue persists queued mutations per partition', (
         label: queuedTodo.label,
         updatedAt: 10,
         weekNumber: 12,
+        weekYear: 2026,
       },
     },
     queuedAt: 10,
@@ -150,57 +128,4 @@ test('createOfflineTodoMutationQueue replaces an existing queued mutation with t
   assert.equal(entry?.mutation.optimisticTodo.label, 'Updated queued todo')
   assert.equal(entry?.state, 'accepted')
   assert.equal(queue.list(partitionKey).length, 1)
-})
-
-test('createOfflineTodoMutationQueue migrates legacy queued creates into pending mutations', () => {
-  const storage = createMemoryStorage()
-  storage.setItem(
-    'ai-todo-app-offline-created-todos',
-    JSON.stringify([
-      {
-        partitionKey: getOfflineTodoMutationPartitionKey('user-a'),
-        queuedAt: 10,
-        todo: queuedTodo,
-        updatedAt: 10,
-      },
-    ]),
-  )
-
-  const queue = createOfflineTodoMutationQueue({ storage })
-  const [entry] = queue.list(getOfflineTodoMutationPartitionKey('user-a'))
-
-  assert.equal(entry?.mutation.kind, 'create')
-  assert.equal(entry?.mutation.todoId, queuedTodo.id)
-  assert.equal(entry?.state, 'queued')
-  assert.equal(storage.getItem('ai-todo-app-offline-created-todos'), null)
-})
-
-test('createOfflineTodoMutationQueue discards legacy txid fields from accepted entries', () => {
-  const storage = createMemoryStorage()
-  const partitionKey = getOfflineTodoMutationPartitionKey('user-a')
-  storage.setItem(
-    'ai-todo-app-offline-todo-mutations',
-    JSON.stringify([
-      {
-        acceptedAt: 20,
-        partitionKey,
-        mutation: {
-          kind: 'update',
-          mutationId: 'mutation-a',
-          optimisticTodo: queuedTodo,
-          todoId: queuedTodo.id,
-          updates: { done: true, updatedAt: 20 },
-        },
-        queuedAt: 10,
-        state: 'accepted',
-        txid: 99,
-        updatedAt: 20,
-      },
-    ]),
-  )
-
-  const [entry] = createOfflineTodoMutationQueue({ storage }).list(partitionKey)
-
-  assert.equal(entry?.state, 'accepted')
-  assert.equal(entry && 'txid' in entry, false)
 })

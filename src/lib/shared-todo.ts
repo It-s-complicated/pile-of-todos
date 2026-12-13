@@ -1,10 +1,12 @@
-import type { LocationQuery } from 'vue-router'
+type SearchParamValue = string | string[] | undefined
 
-function firstValue(value: LocationQuery[string]): string {
+export type SharedTodoSearchParams = Record<string, SearchParamValue>
+
+function firstValue(value: SearchParamValue): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? ''
 }
 
-export function getSharedTodoLabel(query: LocationQuery): string | null {
+export function getSharedTodoLabel(query: SharedTodoSearchParams): string | null {
   const title = firstValue(query.share_title)
   const text = firstValue(query.share_text)
   const url = firstValue(query.share_url)

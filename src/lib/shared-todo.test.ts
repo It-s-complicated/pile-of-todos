@@ -28,6 +28,6 @@ test('keeps long and multiline text intact for review', () => {
 
 test('ignores unrelated queries and empty shares and handles repeated fields', () => {
   assert.equal(getSharedTodoLabel({ title: 'Ordinary query', add: '1' }), null)
-  assert.equal(getSharedTodoLabel({ share_text: '  ', share_url: null }), null)
+  assert.equal(getSharedTodoLabel({ share_text: '  ', share_url: undefined }), null)
   assert.equal(getSharedTodoLabel({ share_title: [' First ', 'Second'] }), 'First')
 })

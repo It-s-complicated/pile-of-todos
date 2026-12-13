@@ -1,13 +1,23 @@
 import * as v from 'valibot'
 
 import { todoSchema, type Todo } from '@/db/collections'
-import type { TodoMutationValues } from '@/lib/todo-sync'
 
 const STORAGE_KEY = 'ai-todo-app-offline-todo-mutations'
-const LEGACY_CREATE_STORAGE_KEY = 'ai-todo-app-offline-created-todos'
 const SIGNED_OUT_QUEUE_PARTITION = 'signed-out'
 
 export type TodoMutationQueueState = 'accepted' | 'queued'
+
+/** Fields an update changes; `updatedAt` is always set. */
+export type TodoMutationValues = {
+  archived?: boolean
+  createdAt?: number
+  deletedAt?: number | null
+  done?: boolean
+  label?: string
+  updatedAt: number
+  weekNumber?: number | null
+  weekYear?: number | null
+}
 
 type TodoCreateMutation = {
   kind: 'create'
@@ -22,6 +32,7 @@ type TodoCreateMutation = {
     label: string
     updatedAt: number
     weekNumber: number | null
+    weekYear: number | null
   }
 }
 
@@ -55,13 +66,6 @@ export type QueuedTodoMutationEntry = {
   updatedAt: number
 }
 
-type LegacyQueuedTodoCreateEntry = {
-  partitionKey: string
-  queuedAt: number
-  todo: unknown
-  updatedAt: number
-}
-
 type OfflineTodoMutationQueueOptions = {
   storage?: Storage | null
 }
@@ -85,6 +89,7 @@ const createMutationValuesSchema = v.object({
   label: nonEmptyStringSchema,
   updatedAt: storedNumberSchema,
   weekNumber: optionalNullableNumberSchema,
+  weekYear: optionalNullableNumberSchema,
 })
 
 const updateMutationValuesSchema = v.object({
@@ -95,6 +100,7 @@ const updateMutationValuesSchema = v.object({
   label: v.optional(nonEmptyStringSchema),
   updatedAt: storedNumberSchema,
   weekNumber: v.optional(nullableNumberSchema),
+  weekYear: v.optional(nullableNumberSchema),
 })
 
 const deleteMutationValuesSchema = v.object({
@@ -137,15 +143,6 @@ const queuedTodoMutationEntrySchema = v.object({
 
 const queuedTodoMutationEntriesSchema = v.array(queuedTodoMutationEntrySchema)
 
-const legacyQueuedTodoCreateEntrySchema = v.object({
-  partitionKey: nonEmptyStringSchema,
-  queuedAt: storedNumberSchema,
-  todo: v.unknown(),
-  updatedAt: storedNumberSchema,
-})
-
-const legacyQueuedTodoCreateEntriesSchema = v.array(legacyQueuedTodoCreateEntrySchema)
-
 function getBrowserStorage() {
   return typeof window === 'undefined' ? null : window.localStorage
 }
@@ -164,10 +161,6 @@ function parseSchema<TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<
   return result.output
 }
 
-function parseTodo(value: unknown, message: string): Todo {
-  return parseSchema(todoSchema, value, message)
-}
-
 function parseStoredEntries(input: unknown): QueuedTodoMutationEntry[] {
   if (input === null || input === undefined || input === '') {
     return []
@@ -184,24 +177,6 @@ function parseStoredEntries(input: unknown): QueuedTodoMutationEntry[] {
     parsed,
     'Offline todo mutation queue storage must contain valid entries',
   ) as QueuedTodoMutationEntry[]
-}
-
-function parseLegacyCreates(input: unknown): LegacyQueuedTodoCreateEntry[] {
-  if (input === null || input === undefined || input === '') {
-    return []
-  }
-
-  if (typeof input !== 'string') {
-    throw new Error('Legacy offline todo create queue storage is invalid')
-  }
-
-  const parsed = JSON.parse(input) as unknown
-
-  return parseSchema(
-    legacyQueuedTodoCreateEntriesSchema,
-    parsed,
-    'Legacy offline todo create queue storage must contain valid entries',
-  ) as LegacyQueuedTodoCreateEntry[]
 }
 
 function sortEntries(entries: QueuedTodoMutationEntry[]) {
@@ -228,65 +203,17 @@ function isSameEntry(
   )
 }
 
-function migrateLegacyCreates(storage: Storage | null, currentEntries: QueuedTodoMutationEntry[]) {
-  const legacyEntries = parseLegacyCreates(storage?.getItem(LEGACY_CREATE_STORAGE_KEY) ?? null)
-
-  if (legacyEntries.length === 0) {
-    return currentEntries
-  }
-
-  const migratedEntries = legacyEntries.map((entry) => {
-    const todo = parseTodo(entry.todo, 'Legacy queued todo payload is invalid')
-
-    return normalizeEntry({
-      acceptedAt: null,
-      partitionKey: entry.partitionKey,
-      mutation: {
-        kind: 'create',
-        mutationId: `legacy-create:${entry.partitionKey}:${todo.id}`,
-        optimisticTodo: todo,
-        todoId: todo.id,
-        values: {
-          archived: todo.archived,
-          createdAt: todo.createdAt,
-          deletedAt: todo.deletedAt,
-          done: todo.done,
-          label: todo.label,
-          updatedAt: todo.updatedAt,
-          weekNumber: todo.weekNumber,
-        },
-      },
-      queuedAt: entry.queuedAt,
-      state: 'queued',
-      updatedAt: entry.updatedAt,
-    })
-  })
-
-  const mergedEntries = sortEntries([
-    ...currentEntries,
-    ...migratedEntries.filter(
-      (candidate) => !currentEntries.some((entry) => isSameEntry(entry, candidate)),
-    ),
-  ])
-
-  storage?.setItem(STORAGE_KEY, JSON.stringify(mergedEntries))
-  storage?.removeItem(LEGACY_CREATE_STORAGE_KEY)
-
-  return mergedEntries
-}
-
 export function getOfflineTodoMutationPartitionKey(userId: string | null) {
   return userId ? `user:${userId}` : SIGNED_OUT_QUEUE_PARTITION
 }
+
+export type OfflineTodoMutationQueue = ReturnType<typeof createOfflineTodoMutationQueue>
 
 export function createOfflineTodoMutationQueue(options: OfflineTodoMutationQueueOptions = {}) {
   const storage = options.storage === undefined ? getBrowserStorage() : options.storage
 
   function readAll() {
-    return migrateLegacyCreates(
-      storage,
-      sortEntries(parseStoredEntries(storage?.getItem(STORAGE_KEY) ?? null)),
-    )
+    return sortEntries(parseStoredEntries(storage?.getItem(STORAGE_KEY) ?? null))
   }
 
   function writeAll(entries: QueuedTodoMutationEntry[]) {

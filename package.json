@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "vue-tsc -b && vp build",
+    "build": "vp build",
+    "start": "node dist/server/node.js",
     "preview": "vp preview",
     "test": "vp test run",
-    "migrate": "drizzle-kit migrate",
     "migrate:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
     "fmt": "vp fmt",
@@ -16,43 +16,28 @@
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",
     "prepare": "vp config",
-    "typecheck": "vue-tsc --noEmit",
-    "typecheck:native": "tsgo -b --noEmit"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@lucide/vue": "^1.65.0",
-    "@supabase-labs/tanstack-db": "0.1.0",
-    "@supabase/supabase-js": "^2.118.0",
-    "@tanstack/vue-db": "^0.3.12",
-    "drizzle-orm": "^0.45.4",
-    "drizzle-valibot": "^0.4.2",
-    "pg": "^8.23.1",
-    "valibot": "^1.5.0",
-    "vue": "rc",
-    "vue-router": "^5.4.0"
+    "@lucide/solid": "^1.77.0",
+    "@solidjs/router": "^2.0.1",
+    "@solidjs/web": "^2.0.3",
+    "drizzle-orm": "1.0.0-rc.6",
+    "filesystem-routing": "0.5.0",
+    "solid-js": "^2.0.3",
+    "valibot": "^1.5.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.3.16",
-    "@netlify/vite-plugin": "^3.0.1",
-    "@tailwindcss/vite": "^4.3.3",
-    "@tsconfig/node24": "^24.0.5",
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
-    "@types/pg": "^8.23.1",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
-    "@vitejs/plugin-vue": "^6.0.10",
-    "@vue/tsconfig": "^0.9.1",
-    "drizzle-kit": "^0.31.11",
-    "happy-dom": "^21.0.4",
-    "tailwindcss": "^4.3.3",
-    "typescript": "npm:@typescript/typescript6@~6.0.2",
-    "unplugin-fonts": "^2.1.0",
-    "vite-bundle-analyzer": "^1.3.9",
+    "drizzle-kit": "1.0.0-rc.6",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
     "vite-plugin-pwa": "^2.0.0",
     "vite-plugin-qrcode": "^0.4.1",
-    "vite-plugin-vue-devtools": "^8.2.1",
-    "vite-plus": "catalog:",
-    "vue-tsc": "^3.3.14",
-    "workbox-window": "^7.4.1"
+    "vite-plus": "catalog:"
   },
   "devEngines": {
     "packageManager": {
@@ -60,5 +45,8 @@
       "version": "12.14.0",
       "onFail": "download"
     }
+  },
+  "engines": {
+    "node": ">=26"
   }
 }
