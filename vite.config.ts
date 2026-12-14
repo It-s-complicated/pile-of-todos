@@ -18,8 +18,9 @@ const pwa = VitePWA({
   includeAssets: ['favicon.svg', 'icon.svg'],
   workbox: {
     // The OAuth callback is a client page, so every navigation can fall back
-    // to the shell. Server routes are only ever fetched, never navigated to.
-    navigateFallbackDenylist: [/^\/api\//, /^\/_server/],
+    // to the shell. Server routes and well-known discovery documents are only
+    // ever fetched, never navigated to.
+    navigateFallbackDenylist: [/^\/api\//, /^\/_server/, /^\/\.well-known\//],
   },
   manifest: {
     name: 'Pile of Todos',

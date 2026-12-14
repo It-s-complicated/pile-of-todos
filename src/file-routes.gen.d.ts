@@ -55,6 +55,16 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/api/mcp";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./routes/api/mcp"), Extract<"GET", keyof typeof import("./routes/api/mcp")>>>;
+      $POST: FileRouteLazyRef<Pick<typeof import("./routes/api/mcp"), Extract<"POST", keyof typeof import("./routes/api/mcp")>>>;
+      $DELETE: FileRouteLazyRef<Pick<typeof import("./routes/api/mcp"), Extract<"DELETE", keyof typeof import("./routes/api/mcp")>>>;
+      $OPTIONS: FileRouteLazyRef<Pick<typeof import("./routes/api/mcp"), Extract<"OPTIONS", keyof typeof import("./routes/api/mcp")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./routes/api/mcp"), Extract<"GET", keyof typeof import("./routes/api/mcp")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/archived";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./routes/archived"), Extract<"default", keyof typeof import("./routes/archived")>>>;
