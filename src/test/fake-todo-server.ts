@@ -20,9 +20,9 @@ export function createFakeTodoServer() {
         ? { signedIn: true, displayName: 'octocat' }
         : { signedIn: false, displayName: null },
 
-    startGithubSignIn: async (returnTo: string) => {
+    startSignIn: async (returnTo: string) => {
       server.signInRequests.push(returnTo)
-      return 'https://github.com/login/oauth/authorize'
+      return 'https://auth.example.test/authorize'
     },
 
     fetchTodos: async (): Promise<Todo[]> => {

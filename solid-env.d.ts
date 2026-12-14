@@ -20,9 +20,10 @@ declare module 'virtual:solid-env/server' {
     : string;
   const env: {
     readonly "DATABASE_PATH": __Out<__Schema["server"]["DATABASE_PATH"]>;
-    readonly "GITHUB_CLIENT_ID": __Out<__Schema["server"]["GITHUB_CLIENT_ID"]>;
-    readonly "GITHUB_CLIENT_SECRET": __Out<__Schema["server"]["GITHUB_CLIENT_SECRET"]>;
-    readonly "ALLOWED_GITHUB_USER_ID": __Out<__Schema["server"]["ALLOWED_GITHUB_USER_ID"]>;
+    readonly "OIDC_ISSUER": __Out<__Schema["server"]["OIDC_ISSUER"]>;
+    readonly "OIDC_CLIENT_ID": __Out<__Schema["server"]["OIDC_CLIENT_ID"]>;
+    readonly "OIDC_CLIENT_SECRET": __Out<__Schema["server"]["OIDC_CLIENT_SECRET"]>;
+    readonly "ALLOWED_OIDC_SUB": __Out<__Schema["server"]["ALLOWED_OIDC_SUB"]>;
     readonly "DEV_SIGN_IN": __Out<__Schema["server"]["DEV_SIGN_IN"]>;
   };
   export { env };

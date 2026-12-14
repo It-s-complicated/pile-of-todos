@@ -1,4 +1,4 @@
-import { CircleUserRound, LogOut } from '@lucide/solid'
+import { CircleUserRound, KeyRound, LogOut } from '@lucide/solid'
 import { Show, createSignal } from 'solid-js'
 
 import { useAuth } from '@/lib/auth'
@@ -65,7 +65,7 @@ export default function AuthStatus(props: { class?: string; showDetailsOnMobile?
                 void run(() => auth.signIn(), 'Could not start the sign-in. Are you online?')
               }
             >
-              <img src="/github.svg" class="size-3.5" alt="" />
+              <KeyRound class="size-3.5" stroke-width={2} aria-hidden="true" />
               <span>{isWorking() ? 'Redirecting...' : 'Sign in'}</span>
             </button>
           }

@@ -27,7 +27,7 @@ vi.mock('@/lib/todos-api', () => ({
 
 vi.mock('@/lib/auth-api', () => ({
   getMe: () => server.current!.getMe(),
-  startGithubSignIn: (returnTo: string) => server.current!.startGithubSignIn(returnTo),
+  startSignIn: (returnTo: string) => server.current!.startSignIn(returnTo),
   signOut: async () => {},
 }))
 
@@ -332,7 +332,7 @@ describe('App', () => {
       getByText('Sign in').click()
 
       await waitFor(() =>
-        expect(assign).toHaveBeenCalledWith('https://github.com/login/oauth/authorize'),
+        expect(assign).toHaveBeenCalledWith('https://auth.example.test/authorize'),
       )
       expect(server.current!.signInRequests).toEqual([
         '/backlog?share_title=An%20article&share_url=https%3A%2F%2Fexample.com%2Fa',

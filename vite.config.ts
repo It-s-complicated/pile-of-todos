@@ -15,7 +15,7 @@ const pwa = VitePWA({
   // index.html to inject a script into, and plain registration avoids the
   // workbox-window dependency.
   injectRegister: false,
-  includeAssets: ['favicon.svg', 'icon.svg', 'github.svg'],
+  includeAssets: ['favicon.svg', 'icon.svg'],
   workbox: {
     // The OAuth callback is a client page, so every navigation can fall back
     // to the shell. Server routes are only ever fetched, never navigated to.

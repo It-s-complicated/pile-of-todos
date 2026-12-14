@@ -21,7 +21,7 @@ export default function TodoLane(props: { path: ViewPath }) {
       <Match when={auth.status() === 'signed-out'}>
         <TodoListEmpty
           title="Signed out"
-          subtitle="Your tasks are waiting behind the GitHub sign-in."
+          subtitle="Your tasks are waiting behind the sign-in."
           hint="Sign in below to see and plan them."
         />
       </Match>

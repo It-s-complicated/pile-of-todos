@@ -3,18 +3,19 @@ import { GET } from '@solidjs/web/server-functions'
 import * as v from 'valibot'
 
 import {
+  authorizeUrl,
+  callbackUrl,
   clearedSessionCookie,
   consumeOAuthState,
   createOAuthState,
   createSession,
   deleteSession,
+  discoverProvider,
   getSignInMode,
-  githubAuthorizeUrl,
-  githubCallbackUrl,
   safeReturnTo,
   sessionCookie,
   SignInError,
-  verifyGithubSignIn,
+  verifyOidcSignIn,
 } from '../server/auth'
 import { getDatabase } from '../server/db/client'
 import { requestEvent } from '../server/session'
@@ -41,11 +42,11 @@ function startSession(displayName: string) {
 }
 
 /**
- * Where the Sign in button sends the browser: GitHub's authorize page, which
- * comes back to /auth/callback. Without a GitHub app (`vp dev`), signs in
- * at once and returns `returnTo` itself.
+ * Where the Sign in button sends the browser: the provider's authorize page
+ * (Pocket ID), which comes back to /auth/callback. Without a provider
+ * (`vp dev`), signs in at once and returns `returnTo` itself.
  */
-export async function startGithubSignIn(returnTo: string): Promise<string> {
+export async function startSignIn(returnTo: string): Promise<string> {
   'use server'
   const path = safeReturnTo(v.is(shortText, returnTo) ? returnTo : null)
   const mode = getSignInMode()
@@ -55,32 +56,37 @@ export async function startGithubSignIn(returnTo: string): Promise<string> {
     return path
   }
 
-  const redirectUri = githubCallbackUrl(requestEvent().request)
-  return githubAuthorizeUrl(mode.github, createOAuthState(getDatabase(), path), redirectUri)
+  const metadata = await discoverProvider(mode.oidc.issuer)
+  const redirectUri = callbackUrl(requestEvent().request)
+  return authorizeUrl(metadata, mode.oidc, createOAuthState(getDatabase(), path), redirectUri)
 }
 
-/** Finishes a GitHub sign-in from the callback page's `code` and `state`. */
-export async function completeGithubSignIn(code: string, state: string): Promise<SignInResult> {
+/** Finishes a sign-in from the callback page's `code`, `state` and `iss`. */
+export async function completeSignIn(
+  code: string,
+  state: string,
+  iss: string | null,
+): Promise<SignInResult> {
   'use server'
-  if (!v.is(shortText, code) || !v.is(shortText, state)) {
+  if (!v.is(shortText, code) || !v.is(shortText, state) || !v.is(v.nullable(shortText), iss)) {
     return { ok: false, message: 'The sign-in link is incomplete.' }
   }
 
   const mode = getSignInMode()
-  if (mode.kind !== 'github') {
-    return { ok: false, message: 'GitHub sign-in is not configured.' }
+  if (mode.kind !== 'oidc') {
+    return { ok: false, message: 'Sign-in is not configured.' }
   }
 
-  const returnTo = consumeOAuthState(getDatabase(), state)
-  if (!returnTo) {
+  const pending = consumeOAuthState(getDatabase(), state)
+  if (!pending) {
     return { ok: false, message: 'This sign-in link has expired or was already used.' }
   }
 
   try {
-    const redirectUri = githubCallbackUrl(requestEvent().request)
-    const { login } = await verifyGithubSignIn(mode.github, code, redirectUri)
-    startSession(login)
-    return { ok: true, returnTo }
+    const redirectUri = callbackUrl(requestEvent().request)
+    const { displayName } = await verifyOidcSignIn(mode.oidc, { code, iss, pending, redirectUri })
+    startSession(displayName)
+    return { ok: true, returnTo: pending.returnTo }
   } catch (error) {
     if (error instanceof SignInError) return { ok: false, message: error.message }
     throw error
