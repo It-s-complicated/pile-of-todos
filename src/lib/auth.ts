@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js'
 
-import { getMe, signOut, startGithubSignIn, type Me } from '@/lib/auth-api'
+import { getMe, signOut, startSignIn, type Me } from '@/lib/auth-api'
 
 /** The last answer from `getMe`, so the app opens signed in while offline. */
 const ME_STORAGE_KEY = 'pile-of-todos-me'
@@ -100,13 +100,14 @@ function createAuth() {
     markSignedOut: () => update(SIGNED_OUT),
 
     /**
-     * Goes to GitHub, which comes back to /auth/callback and then here, so a
-     * shared page keeps its parameters. Without a GitHub app (`vp dev`) the
-     * server signs in at once and this reloads the page.
+     * Goes to the sign-in provider (Pocket ID), which comes back to
+     * /auth/callback and then here, so a shared page keeps its parameters.
+     * Without a provider (`vp dev`) the server signs in at once and this
+     * reloads the page.
      */
     async signIn() {
       const target = new URL(
-        await startGithubSignIn(`${location.pathname}${location.search}${location.hash}`),
+        await startSignIn(`${location.pathname}${location.search}${location.hash}`),
         location.href,
       )
       if (target.origin !== location.origin) {

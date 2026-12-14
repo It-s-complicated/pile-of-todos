@@ -8,7 +8,7 @@ Node server with SQLite, installable as a PWA.
 > remaining phases are in
 > [`docs/plans/2026-11-22-supabase-to-coolify-sqlite-migration.md`](docs/plans/2026-11-22-supabase-to-coolify-sqlite-migration.md).
 > Phases 1 to 5 are done: the server, SQLite, the offline queue with
-> optimistic updates, the full UI, live updates and GitHub sign-in. Deployment
+> optimistic updates, the full UI, live updates and sign-in. Deployment
 > on Coolify comes next.
 
 ## What it does
@@ -24,7 +24,7 @@ Node server with SQLite, installable as a PWA.
 
 Install Pile of Todos from Chrome, then choose it from another app's **Share** menu. Shared titles, text, and URLs open in an editable composer; sharing never creates a task automatically. New shared tasks default to the backlog. File and image sharing are not supported.
 
-Sign-in is required before the create form is shown. While signed out, the incoming share URL stays intact and is used as the return URL for GitHub sign-in. After authentication, shared content populates the existing create form directly and the share parameters are removed. The form keeps edits in memory; reloading clears unsaved edits. Saving resets the form and uses the existing offline-capable mutation queue. Content over 500 characters stays intact for editing and must be shortened before saving.
+Sign-in is required before the create form is shown. While signed out, the incoming share URL stays intact and is used as the return URL for sign-in. After authentication, shared content populates the existing create form directly and the share parameters are removed. The form keeps edits in memory; reloading clears unsaved edits. Saving resets the form and uses the existing offline-capable mutation queue. Content over 500 characters stays intact for editing and must be shortened before saving.
 
 Existing Android installations may take time to pick up manifest changes. If the app does not appear in the share sheet after deployment, reopen it online and allow the installed app to update; reinstall if necessary. Support depends on the browser and installation method.
 
@@ -48,7 +48,7 @@ vp dev          # http://localhost:5173
 The database is created and migrated on first use at `data/todos.db`
 (ignored by git). Delete the folder to start over.
 
-Locally there is no GitHub app: **Sign in** signs you in at once.
+Locally there is no sign-in provider: **Sign in** signs you in at once.
 
 To run the production build:
 
@@ -57,22 +57,42 @@ vp build
 DEV_SIGN_IN=true node dist/server/node.js   # http://localhost:3000, PORT to change
 ```
 
-Without GitHub configuration the production build refuses sign-in and its
+Without OIDC configuration the production build refuses sign-in and its
 API answers 500; `DEV_SIGN_IN=true` allows the local sign-in there too.
+
+## Sign-in
+
+Production signs in through [Pocket ID](https://pocket-id.org), the shared
+passkey OpenID Connect provider at `https://auth.homelab.einzelmensch.de`:
+authorization code flow with PKCE (S256), a nonce, the RFC 9207 `iss` check,
+and the ID token verified against the provider's JWKS. Only the account whose
+`sub` is `ALLOWED_OIDC_SUB` gets a session; the session itself is the app's own
+90-day cookie, as before.
+
+In Pocket ID, the app's client is:
+
+- **Name:** Pile of Todos, **public client:** off (confidential), **PKCE:** on
+- **Callback URL:** `https://todos.homelab.einzelmensch.de/auth/callback`
+  (plus one per preview origin that should sign in)
+- **Allowed groups:** a group holding only your user (e.g. `app:todos`)
+
+`ALLOWED_OIDC_SUB` is your user's ID in Pocket ID (Administration → Users →
+your user, or the `sub` of any ID token it issues).
 
 ## Environment variables
 
 All optional locally. Declared and validated in `env.ts`; `.env.local`
 works too.
 
-| Variable                 | Default         | Purpose                                                                                                                   |
-| ------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_PATH`          | `data/todos.db` | SQLite file, relative to the working directory. `/data/todos.db` in the container.                                        |
-| `PORT`                   | `3000`          | Port of the production server.                                                                                            |
-| `GITHUB_CLIENT_ID`       |                 | GitHub OAuth app. Required in production, together with the next two.                                                     |
-| `GITHUB_CLIENT_SECRET`   |                 | GitHub OAuth app secret.                                                                                                  |
-| `ALLOWED_GITHUB_USER_ID` |                 | The numeric ID of the one GitHub account allowed in (`gh api user --jq .id`).                                             |
-| `DEV_SIGN_IN`            | `false`         | `true` lets the production build sign in without GitHub, like `vp dev`. For local runs only; never on a reachable server. |
+| Variable             | Default         | Purpose                                                                                                                                       |
+| -------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_PATH`      | `data/todos.db` | SQLite file, relative to the working directory. `/data/todos.db` in the container.                                                            |
+| `PORT`               | `3000`          | Port of the production server.                                                                                                                |
+| `OIDC_ISSUER`        |                 | The provider's issuer, e.g. `https://auth.homelab.einzelmensch.de` (no trailing slash). Required in production, together with the next three. |
+| `OIDC_CLIENT_ID`     |                 | The app's client ID in Pocket ID.                                                                                                             |
+| `OIDC_CLIENT_SECRET` |                 | The app's client secret in Pocket ID.                                                                                                         |
+| `ALLOWED_OIDC_SUB`   |                 | The `sub` (Pocket ID user ID) of the one account allowed in.                                                                                  |
+| `DEV_SIGN_IN`        | `false`         | `true` lets the production build sign in without the provider, like `vp dev`. For local runs only; never on a reachable server.               |
 
 ## Scripts
 
@@ -91,7 +111,7 @@ works too.
 - `src/lib/views.ts`: the six lanes in one table: path, label, titles, empty state and filter.
 - `src/lib/todo-store.ts`: the browser's todo data. Changes show at once, wait in a localStorage queue, are sent in order with retries, and stay overlaid until the server's list confirms them. The last list is cached so the app opens offline. `src/lib/todos.ts` exposes it to components as Solid signals (`useTodos()`).
 - `src/lib/todos-api.ts`: server functions (`'use server'`): `fetchTodos` (a `GET`) and `sendTodoMutation`. Both need a session.
-- Sign-in: `src/lib/auth-api.ts` (server functions `getMe`, `startGithubSignIn`, `completeGithubSignIn`, `signOut`), `src/server/auth.ts` (sessions, OAuth state, the GitHub check), `src/middleware.ts` (finds the session for each request), `src/routes/auth/callback.tsx` (where GitHub returns to) and `src/lib/auth.ts` (the browser's sign-in state, cached for offline starts).
+- Sign-in: `src/lib/auth-api.ts` (server functions `getMe`, `startSignIn`, `completeSignIn`, `signOut`), `src/server/auth.ts` (sessions, OAuth state with PKCE and nonce, provider discovery and the ID token check), `src/middleware.ts` (finds the session for each request), `src/routes/auth/callback.tsx` (where Pocket ID returns to) and `src/lib/auth.ts` (the browser's sign-in state, cached for offline starts).
 - Live updates: `GET /api/events` (`src/server/events.ts`) tells every open tab when a todo changed; `src/lib/live-updates.ts` refetches.
 - `src/server/`: server-only code. `todos.ts` applies mutation intents exactly once (the mutation ID is recorded in the same transaction); `db/` holds the Drizzle schema and the SQLite client.
 - `src/lib/`: also the queue storage, the overlay merge, the sync status, the mutation intent schema, and share-target parsing.

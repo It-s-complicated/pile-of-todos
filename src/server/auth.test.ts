@@ -1,25 +1,40 @@
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { createHash } from 'node:crypto'
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import {
+  authorizeUrl,
+  callbackUrl,
+  codeChallenge,
   consumeOAuthState,
   createOAuthState,
   createSession,
   deleteSession,
+  discoverProvider,
   findSession,
   getSignInMode,
-  githubAuthorizeUrl,
-  githubCallbackUrl,
   safeReturnTo,
   sessionCookie,
   SESSION_TTL_MS,
-  verifyGithubSignIn,
+  verifyOidcSignIn,
+  type ProviderMetadata,
 } from './auth'
 import { openDatabase, type Database } from './db/client'
-import { sessions } from './db/schema'
+import { oauthStates, sessions } from './db/schema'
 
 const DAY = 24 * 60 * 60 * 1000
+const urlOf = (input: RequestInfo | URL) =>
+  input instanceof Request ? input.url : input.toString()
 const now = 1_795_000_000_000
-const github = { clientId: 'client', clientSecret: 'secret', allowedUserId: 42 }
+const issuer = 'https://auth.example.test'
+const oidc = { issuer, clientId: 'todos', clientSecret: 'secret', allowedSub: 'user-1' }
+const metadata: ProviderMetadata = {
+  issuer,
+  authorization_endpoint: `${issuer}/authorize`,
+  token_endpoint: `${issuer}/api/oidc/token`,
+  jwks_uri: `${issuer}/.well-known/jwks.json`,
+  authorization_response_iss_parameter_supported: true,
+}
 
 let db: Database
 
@@ -29,13 +44,14 @@ beforeEach(() => {
 
 describe('sign-in mode', () => {
   const configured = {
-    GITHUB_CLIENT_ID: 'client',
-    GITHUB_CLIENT_SECRET: 'secret',
-    ALLOWED_GITHUB_USER_ID: '42',
+    OIDC_ISSUER: issuer,
+    OIDC_CLIENT_ID: 'todos',
+    OIDC_CLIENT_SECRET: 'secret',
+    ALLOWED_OIDC_SUB: 'user-1',
   }
 
-  it('uses GitHub when it is configured', () => {
-    expect(getSignInMode(configured, true)).toEqual({ kind: 'github', github })
+  it('uses the provider when it is configured', () => {
+    expect(getSignInMode(configured, true)).toEqual({ kind: 'oidc', oidc })
   })
 
   it('signs in at once locally, and in production only when asked to', () => {
@@ -45,8 +61,8 @@ describe('sign-in mode', () => {
     expect(() => getSignInMode({ DEV_SIGN_IN: false }, true)).toThrow(/not configured/)
   })
 
-  it('refuses a half-configured GitHub app', () => {
-    expect(() => getSignInMode({ GITHUB_CLIENT_ID: 'client' }, false)).toThrow(/or none/)
+  it('refuses a half-configured provider', () => {
+    expect(() => getSignInMode({ OIDC_ISSUER: issuer }, false)).toThrow(/or none/)
   })
 })
 
@@ -110,31 +126,53 @@ describe('return path', () => {
 })
 
 describe('OAuth state', () => {
-  it('returns the stored path once, within 10 minutes', () => {
-    const state = createOAuthState(db, '/backlog', now)
+  it('returns the stored path, verifier and nonce once, within 10 minutes', () => {
+    const started = createOAuthState(db, '/backlog', now)
 
-    expect(consumeOAuthState(db, state, now + 1000)).toBe('/backlog')
-    expect(consumeOAuthState(db, state, now + 1000)).toBeNull()
+    expect(consumeOAuthState(db, started.state, now + 1000)).toEqual({
+      returnTo: '/backlog',
+      codeVerifier: started.codeVerifier,
+      nonce: started.nonce,
+    })
+    expect(consumeOAuthState(db, started.state, now + 1000)).toBeNull()
 
     const late = createOAuthState(db, '/backlog', now)
-    expect(consumeOAuthState(db, late, now + 11 * 60 * 1000)).toBeNull()
+    expect(consumeOAuthState(db, late.state, now + 11 * 60 * 1000)).toBeNull()
   })
 
-  it('goes into the authorize URL with optional redirect_uri', () => {
+  it('stores only a hash of the state', () => {
+    const { state } = createOAuthState(db, '/backlog', now)
+    expect(JSON.stringify(db.select().from(oauthStates).all())).not.toContain(state)
+  })
+
+  it('goes into the authorize URL with PKCE S256 and a nonce', () => {
+    const started = createOAuthState(db, '/backlog', now)
     const url = new URL(
-      githubAuthorizeUrl(
-        github,
-        'the-state',
+      authorizeUrl(
+        metadata,
+        oidc,
+        started,
         'https://14-todos.homelab.einzelmensch.de/auth/callback',
       ),
     )
-    expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize')
+    expect(url.origin + url.pathname).toBe(`${issuer}/authorize`)
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      client_id: 'client',
-      state: 'the-state',
-      allow_signup: 'false',
+      response_type: 'code',
+      client_id: 'todos',
       redirect_uri: 'https://14-todos.homelab.einzelmensch.de/auth/callback',
+      scope: 'openid profile',
+      state: started.state,
+      nonce: started.nonce,
+      code_challenge: createHash('sha256').update(started.codeVerifier).digest('base64url'),
+      code_challenge_method: 'S256',
     })
+  })
+
+  it('computes the RFC 7636 S256 challenge', () => {
+    // Appendix B of RFC 7636.
+    expect(codeChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe(
+      'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    )
   })
 
   it('derives the callback URL from forwarded proxy headers or request URL', () => {
@@ -144,68 +182,147 @@ describe('OAuth state', () => {
         'x-forwarded-host': '14-todos.homelab.einzelmensch.de',
       },
     })
-    expect(githubCallbackUrl(proxied)).toBe(
-      'https://14-todos.homelab.einzelmensch.de/auth/callback',
-    )
+    expect(callbackUrl(proxied)).toBe('https://14-todos.homelab.einzelmensch.de/auth/callback')
 
     const local = new Request('http://localhost:5173/_server')
-    expect(githubCallbackUrl(local)).toBe('http://localhost:5173/auth/callback')
+    expect(callbackUrl(local)).toBe('http://localhost:5173/auth/callback')
   })
 })
 
-describe('GitHub verification', () => {
-  function fakeGithub(user: unknown, token: unknown = { access_token: 'gho_token' }) {
-    return vi.fn<typeof fetch>(async (input) =>
-      (input instanceof Request ? input.url : input.toString()).endsWith('/access_token')
-        ? Response.json(token)
-        : Response.json(user),
+describe('provider discovery', () => {
+  it('refuses a document that names another issuer', async () => {
+    const other = 'https://other.example.test'
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ ...metadata, issuer }))
+    await expect(discoverProvider(other, fetchImpl)).rejects.toThrow(/different issuer/)
+  })
+
+  it('fetches the document once per issuer', async () => {
+    const cachedIssuer = 'https://cached.example.test'
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      Response.json({ ...metadata, issuer: cachedIssuer }),
     )
-  }
-
-  it('accepts the allowed account and forwards redirect_uri', async () => {
-    const fetchImpl = fakeGithub({ id: 42, login: 'octocat' })
-    const redirectUri = 'https://14-todos.homelab.einzelmensch.de/auth/callback'
-
-    await expect(verifyGithubSignIn(github, 'code', redirectUri, fetchImpl)).resolves.toEqual({
-      login: 'octocat',
-    })
-    const [, exchange] = fetchImpl.mock.calls[0]!
-    expect(JSON.parse(exchange?.body as string)).toEqual({
-      client_id: 'client',
-      client_secret: 'secret',
-      code: 'code',
-      redirect_uri: redirectUri,
-    })
-    const [, lookup] = fetchImpl.mock.calls[1]!
-    expect(lookup?.headers).toMatchObject({ Authorization: 'Bearer gho_token' })
+    await discoverProvider(cachedIssuer, fetchImpl)
+    await discoverProvider(cachedIssuer, fetchImpl)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(urlOf(fetchImpl.mock.calls[0]![0])).toBe(
+      `${cachedIssuer}/.well-known/openid-configuration`,
+    )
   })
 
-  it('refuses any other account', async () => {
-    await expect(
-      verifyGithubSignIn(github, 'code', undefined, fakeGithub({ id: 7, login: 'someone' })),
-    ).rejects.toThrow('The GitHub account someone is not allowed to use this app.')
-  })
-
-  it('reports GitHub being unreachable', async () => {
+  it('retries after a failed fetch', async () => {
+    const flakyIssuer = 'https://flaky.example.test'
     const offline = vi.fn<typeof fetch>(async () => {
       throw new TypeError('fetch failed')
     })
-    await expect(verifyGithubSignIn(github, 'code', undefined, offline)).rejects.toThrow(
-      'Could not reach GitHub. Try again in a moment.',
+    await expect(discoverProvider(flakyIssuer, offline)).rejects.toThrow(/Could not reach/)
+    const online = vi.fn<typeof fetch>(async () =>
+      Response.json({ ...metadata, issuer: flakyIssuer }),
+    )
+    await expect(discoverProvider(flakyIssuer, online)).resolves.toMatchObject({
+      issuer: flakyIssuer,
+    })
+  })
+})
+
+describe('OIDC verification', () => {
+  let privateKey: CryptoKey
+  let keys: JWTVerifyGetKey
+  const pending = { returnTo: '/backlog', codeVerifier: 'the-verifier', nonce: 'the-nonce' }
+  const redirectUri = 'https://todos.example.test/auth/callback'
+
+  beforeAll(async () => {
+    const pair = await generateKeyPair('RS256')
+    privateKey = pair.privateKey
+    keys = createLocalJWKSet({
+      keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'RS256' }],
+    })
+  })
+
+  function idToken(claims: Record<string, unknown> = {}, audience = 'todos') {
+    return new SignJWT({
+      sub: 'user-1',
+      nonce: 'the-nonce',
+      preferred_username: 'jason',
+      ...claims,
+    })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey)
+  }
+
+  function fakeProvider(token: unknown) {
+    return vi.fn<typeof fetch>(async (input) =>
+      urlOf(input).endsWith('/openid-configuration')
+        ? Response.json(metadata)
+        : Response.json(token, { status: (token as { id_token?: unknown })?.id_token ? 200 : 400 }),
+    )
+  }
+
+  async function verify(
+    token: unknown,
+    iss: string | null = issuer,
+    fetchImpl: typeof fetch = fakeProvider(token),
+  ) {
+    return verifyOidcSignIn(oidc, { code: 'code', iss, pending, redirectUri }, { fetchImpl, keys })
+  }
+
+  it('accepts the allowed account and exchanges the code with PKCE', async () => {
+    const fetchImpl = fakeProvider({ id_token: await idToken() })
+    await expect(verify(undefined, issuer, fetchImpl)).resolves.toEqual({ displayName: 'jason' })
+
+    const exchange = fetchImpl.mock.calls.find(([input]) => urlOf(input).endsWith('/token'))!
+    const init = exchange[1]!
+    expect(init.headers).toMatchObject({
+      Authorization: `Basic ${Buffer.from('todos:secret').toString('base64')}`,
+    })
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({
+      grant_type: 'authorization_code',
+      code: 'code',
+      redirect_uri: redirectUri,
+      code_verifier: 'the-verifier',
+    })
+  })
+
+  it('refuses a callback from another issuer, or without iss (RFC 9207)', async () => {
+    const token = { id_token: await idToken() }
+    await expect(verify(token, 'https://evil.example.test')).rejects.toThrow(/different provider/)
+    await expect(verify(token, null)).rejects.toThrow(/different provider/)
+  })
+
+  it('refuses any other account', async () => {
+    await expect(verify({ id_token: await idToken({ sub: 'user-2' }) })).rejects.toThrow(
+      'This account is not allowed to use this app.',
     )
   })
 
-  it('reports a code GitHub refused', async () => {
+  it('refuses a wrong nonce, audience or signature', async () => {
+    await expect(verify({ id_token: await idToken({ nonce: 'other' }) })).rejects.toThrow(
+      /could not be verified/,
+    )
+    await expect(verify({ id_token: await idToken({}, 'another-client') })).rejects.toThrow(
+      /could not be verified/,
+    )
+    const [header, payload] = (await idToken()).split('.')
+    await expect(verify({ id_token: `${header}.${payload}.AAAA` })).rejects.toThrow(
+      /could not be verified/,
+    )
+  })
+
+  it('reports a code the provider refused', async () => {
     await expect(
-      verifyGithubSignIn(
-        github,
-        'code',
-        undefined,
-        fakeGithub(null, {
-          error: 'bad_verification_code',
-          error_description: 'The code is wrong.',
-        }),
-      ),
-    ).rejects.toThrow('GitHub did not accept the sign-in: The code is wrong.')
+      verify({ error: 'invalid_grant', error_description: 'The code is wrong.' }),
+    ).rejects.toThrow('The sign-in provider did not accept the sign-in: The code is wrong.')
+  })
+
+  it('falls back to the name, then the subject, for display', async () => {
+    await expect(
+      verify({ id_token: await idToken({ preferred_username: undefined, name: 'Jason' }) }),
+    ).resolves.toEqual({ displayName: 'Jason' })
+    await expect(
+      verify({ id_token: await idToken({ preferred_username: undefined }) }),
+    ).resolves.toEqual({ displayName: 'user-1' })
   })
 })

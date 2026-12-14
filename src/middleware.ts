@@ -17,7 +17,7 @@ let signInChecked = false
  * was extended gets its cookie resent with the new expiry.
  */
 const session: StartMiddleware = async (event, next) => {
-  // A production server without GitHub configuration answers server
+  // A production server without sign-in configuration answers server
   // functions and API routes (the health check too) with a 500 and logs why,
   // instead of letting anyone in. Not for the page: `vp build` prerenders
   // the shell through this chain, without production secrets.

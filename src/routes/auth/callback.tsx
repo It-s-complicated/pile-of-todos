@@ -1,11 +1,12 @@
 import { Show, createSignal, onSettled } from 'solid-js'
 
-import { completeGithubSignIn } from '@/lib/auth-api'
+import { completeSignIn } from '@/lib/auth-api'
 
 /**
- * GitHub sends the browser here after the authorize page. A client page, not
- * a server route: the production server answers every navigation with the
- * app shell (see the plan's "client-mode routing trap").
+ * The sign-in provider (Pocket ID) sends the browser here after the authorize
+ * page. A client page, not a server route: the production server answers
+ * every navigation with the app shell (see the plan's "client-mode routing
+ * trap").
  */
 export default function AuthCallback() {
   const [error, setError] = createSignal<string | null>(null)
@@ -14,11 +15,11 @@ export default function AuthCallback() {
     // Read once, not tracked: the page runs the exchange a single time.
     const search = new URLSearchParams(location.search)
     if (search.has('error')) {
-      setError('The sign-in was cancelled on GitHub.')
+      setError('The sign-in was cancelled.')
       return
     }
 
-    completeGithubSignIn(search.get('code') ?? '', search.get('state') ?? '').then(
+    completeSignIn(search.get('code') ?? '', search.get('state') ?? '', search.get('iss')).then(
       (result) => {
         // A full load, so the app starts over signed in.
         if (result.ok) location.replace(result.returnTo)

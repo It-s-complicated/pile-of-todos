@@ -34,7 +34,7 @@ export const sessions = sqliteTable(
   'sessions',
   {
     tokenHash: text('token_hash').primaryKey(),
-    /** The GitHub login (or "Local" for the dev sign-in), shown in the header. */
+    /** The account's username at the provider (or "Local" for the dev sign-in), shown in the header. */
     displayName: text('display_name').notNull(),
     createdAt: integer('created_at').notNull(),
     expiresAt: integer('expires_at').notNull(),
@@ -42,9 +42,14 @@ export const sessions = sqliteTable(
   (table) => [index('sessions_expires_at_idx').on(table.expiresAt)],
 )
 
-/** Sign-ins in progress: the OAuth `state` (hashed) and where to go afterwards. */
+/**
+ * Sign-ins in progress: the OAuth `state` (hashed), where to go afterwards,
+ * and the PKCE verifier and nonce the callback checks. Single use, 10 minutes.
+ */
 export const oauthStates = sqliteTable('oauth_states', {
   stateHash: text('state_hash').primaryKey(),
   returnTo: text('return_to').notNull(),
+  codeVerifier: text('code_verifier').notNull(),
+  nonce: text().notNull(),
   expiresAt: integer('expires_at').notNull(),
 })
