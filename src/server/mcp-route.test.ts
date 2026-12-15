@@ -1,18 +1,23 @@
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 
-import type { AuthenticateMcpOptions, McpOAuthConfig } from './mcp-auth'
+import type { AuthenticateMcpOptions, McpAuthMode, McpOAuthConfig } from './mcp-auth'
 
 const authOverride = vi.hoisted(() => ({
-  current: null as AuthenticateMcpOptions | null,
+  mode: null as McpAuthMode | null,
+  keys: undefined as JWTVerifyGetKey | undefined,
 }))
 
 vi.mock('./mcp-auth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./mcp-auth')>()
   return {
     ...actual,
+    getMcpAuthMode: () => authOverride.mode ?? actual.getMcpAuthMode(),
     authenticateMcpRequest: (request: Request, options?: AuthenticateMcpOptions) =>
-      actual.authenticateMcpRequest(request, options ?? authOverride.current ?? {}),
+      actual.authenticateMcpRequest(request, {
+        mode: options?.mode ?? authOverride.mode ?? undefined,
+        keys: options?.keys ?? authOverride.keys,
+      }),
   }
 })
 
@@ -21,6 +26,7 @@ import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './mcp-auth'
 
 const ISSUER = 'https://auth.example.test'
 const RESOURCE_URI = 'https://todos.example.test/api/mcp'
+const LOCAL_DEV_URI = 'http://localhost:5173/api/mcp'
 const METADATA_URL = 'https://todos.example.test/.well-known/oauth-protected-resource/api/mcp'
 
 const OAUTH_CONFIG: McpOAuthConfig = {
@@ -43,7 +49,8 @@ beforeAll(async () => {
 })
 
 afterEach(() => {
-  authOverride.current = null
+  authOverride.mode = null
+  authOverride.keys = undefined
 })
 
 async function signAccessToken(scopes: string[]) {
@@ -71,11 +78,22 @@ function expectMcpCorsHeaders(response: Response) {
   expect(response.headers.get('access-control-allow-credentials')).toBeNull()
 }
 
-function mcpPostRequest(body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
-  return new Request(RESOURCE_URI, {
+function expectNoCorsHeaders(response: Response) {
+  expect(response.headers.get('access-control-allow-origin')).toBeNull()
+  expect(response.headers.get('access-control-allow-methods')).toBeNull()
+  expect(response.headers.get('access-control-allow-headers')).toBeNull()
+  expect(response.headers.get('access-control-expose-headers')).toBeNull()
+  expect(response.headers.get('access-control-allow-credentials')).toBeNull()
+}
+
+function mcpPostRequest(
+  body: Record<string, unknown>,
+  extraHeaders: Record<string, string> = {},
+  url = RESOURCE_URI,
+) {
+  return new Request(url, {
     method: 'POST',
     headers: {
-      origin: 'https://inspector.example.test',
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
       ...extraHeaders,
@@ -85,7 +103,9 @@ function mcpPostRequest(body: Record<string, unknown>, extraHeaders: Record<stri
 }
 
 describe('/api/mcp route CORS', () => {
-  it('responds to OPTIONS preflight with 204, Allow, and CORS headers', async () => {
+  it('responds to OPTIONS preflight with 204, Allow, and CORS headers in oauth mode', async () => {
+    authOverride.mode = { kind: 'oauth', config: OAUTH_CONFIG }
+
     const response = (await OPTIONS({
       request: new Request(RESOURCE_URI, {
         method: 'OPTIONS',
@@ -102,31 +122,40 @@ describe('/api/mcp route CORS', () => {
     expectMcpCorsHeaders(response)
   })
 
-  it('includes CORS headers on 405 Method Not Allowed responses for GET and DELETE', async () => {
+  it('includes CORS headers on 405 Method Not Allowed responses for GET and DELETE in oauth mode', async () => {
+    authOverride.mode = { kind: 'oauth', config: OAUTH_CONFIG }
+
     const getResponse = (await GET({
-      request: new Request(RESOURCE_URI, { method: 'GET' }),
+      request: new Request(RESOURCE_URI, {
+        method: 'GET',
+        headers: { origin: 'https://inspector.example.test' },
+      }),
     })) as Response
     expect(getResponse.status).toBe(405)
     expect(getResponse.headers.get('allow')).toBe('POST, OPTIONS')
     expectMcpCorsHeaders(getResponse)
 
     const deleteResponse = (await DELETE({
-      request: new Request(RESOURCE_URI, { method: 'DELETE' }),
+      request: new Request(RESOURCE_URI, {
+        method: 'DELETE',
+        headers: { origin: 'https://inspector.example.test' },
+      }),
     })) as Response
     expect(deleteResponse.status).toBe(405)
     expect(deleteResponse.headers.get('allow')).toBe('POST, OPTIONS')
     expectMcpCorsHeaders(deleteResponse)
   })
 
-  it('includes CORS headers on authenticated POST MCP responses', async () => {
-    authOverride.current = {
-      mode: { kind: 'oauth', config: OAUTH_CONFIG },
-      keys: keySet,
-    }
+  it('includes CORS headers on authenticated POST MCP responses in oauth mode', async () => {
+    authOverride.mode = { kind: 'oauth', config: OAUTH_CONFIG }
+    authOverride.keys = keySet
     const token = await signAccessToken([MCP_READ_SCOPE, MCP_WRITE_SCOPE])
 
     const response = (await POST({
-      request: mcpPostRequest({ method: 'tools/list' }, { authorization: `Bearer ${token}` }),
+      request: mcpPostRequest(
+        { method: 'tools/list' },
+        { origin: 'https://inspector.example.test', authorization: `Bearer ${token}` },
+      ),
     })) as Response
 
     expect(response.status).toBe(200)
@@ -136,13 +165,14 @@ describe('/api/mcp route CORS', () => {
   })
 
   it('includes CORS and Access-Control-Expose-Headers: WWW-Authenticate on 401 auth challenges', async () => {
-    authOverride.current = {
-      mode: { kind: 'oauth', config: OAUTH_CONFIG },
-      keys: keySet,
-    }
+    authOverride.mode = { kind: 'oauth', config: OAUTH_CONFIG }
+    authOverride.keys = keySet
 
     const response = (await POST({
-      request: mcpPostRequest({ method: 'tools/list' }, { cookie: 'session=ignored' }),
+      request: mcpPostRequest(
+        { method: 'tools/list' },
+        { origin: 'https://inspector.example.test', cookie: 'session=ignored' },
+      ),
     })) as Response
 
     expect(response.status).toBe(401)
@@ -153,10 +183,8 @@ describe('/api/mcp route CORS', () => {
   })
 
   it('includes CORS and Access-Control-Expose-Headers: WWW-Authenticate on 403 insufficient_scope challenges', async () => {
-    authOverride.current = {
-      mode: { kind: 'oauth', config: OAUTH_CONFIG },
-      keys: keySet,
-    }
+    authOverride.mode = { kind: 'oauth', config: OAUTH_CONFIG }
+    authOverride.keys = keySet
     const readOnlyToken = await signAccessToken([MCP_READ_SCOPE])
 
     const response = (await POST({
@@ -165,7 +193,7 @@ describe('/api/mcp route CORS', () => {
           method: 'tools/call',
           params: { name: 'create_todo', arguments: { label: 'Blocked by scope' } },
         },
-        { authorization: `Bearer ${readOnlyToken}` },
+        { origin: 'https://inspector.example.test', authorization: `Bearer ${readOnlyToken}` },
       ),
     })) as Response
 
@@ -177,15 +205,104 @@ describe('/api/mcp route CORS', () => {
   })
 
   it('includes CORS headers on 503 disabled responses', async () => {
-    authOverride.current = {
-      mode: { kind: 'disabled', reason: 'MCP is not configured' },
-    }
+    authOverride.mode = { kind: 'disabled', reason: 'MCP is not configured' }
 
     const response = (await POST({
-      request: mcpPostRequest({ method: 'tools/list' }),
+      request: mcpPostRequest(
+        { method: 'tools/list' },
+        { origin: 'https://inspector.example.test' },
+      ),
     })) as Response
 
     expect(response.status).toBe(503)
     expectMcpCorsHeaders(response)
+  })
+
+  it('rejects foreign origins and omits wildcard CORS on OPTIONS, POST, GET, and DELETE in dev mode', async () => {
+    authOverride.mode = { kind: 'dev' }
+
+    const preflight = (await OPTIONS({
+      request: new Request(LOCAL_DEV_URI, {
+        method: 'OPTIONS',
+        headers: {
+          origin: 'https://evil.example',
+          'access-control-request-method': 'POST',
+        },
+      }),
+    })) as Response
+    expect(preflight.status).toBe(403)
+    expectNoCorsHeaders(preflight)
+
+    const foreignPost = (await POST({
+      request: mcpPostRequest(
+        { method: 'tools/list' },
+        { origin: 'https://evil.example' },
+        LOCAL_DEV_URI,
+      ),
+    })) as Response
+    expect(foreignPost.status).toBe(403)
+    expectNoCorsHeaders(foreignPost)
+
+    const nullOriginPost = (await POST({
+      request: mcpPostRequest({ method: 'tools/list' }, { origin: 'null' }, LOCAL_DEV_URI),
+    })) as Response
+    expect(nullOriginPost.status).toBe(403)
+    expectNoCorsHeaders(nullOriginPost)
+
+    const foreignGet = (await GET({
+      request: new Request(LOCAL_DEV_URI, {
+        method: 'GET',
+        headers: { origin: 'https://evil.example' },
+      }),
+    })) as Response
+    expect(foreignGet.status).toBe(403)
+    expectNoCorsHeaders(foreignGet)
+
+    const foreignDelete = (await DELETE({
+      request: new Request(LOCAL_DEV_URI, {
+        method: 'DELETE',
+        headers: { origin: 'https://evil.example' },
+      }),
+    })) as Response
+    expect(foreignDelete.status).toBe(403)
+    expectNoCorsHeaders(foreignDelete)
+  })
+
+  it('allows non-browser and same-origin requests in dev mode without emitting wildcard CORS headers', async () => {
+    authOverride.mode = { kind: 'dev' }
+
+    const cliPost = (await POST({
+      request: mcpPostRequest({ method: 'tools/list' }, {}, LOCAL_DEV_URI),
+    })) as Response
+    expect(cliPost.status).toBe(200)
+    expectNoCorsHeaders(cliPost)
+    expect(await cliPost.text()).toContain('list_todos')
+
+    const sameOriginPost = (await POST({
+      request: mcpPostRequest(
+        { method: 'tools/list' },
+        { origin: 'http://localhost:5173' },
+        LOCAL_DEV_URI,
+      ),
+    })) as Response
+    expect(sameOriginPost.status).toBe(200)
+    expectNoCorsHeaders(sameOriginPost)
+
+    const localOptions = (await OPTIONS({
+      request: new Request(LOCAL_DEV_URI, {
+        method: 'OPTIONS',
+        headers: { origin: 'http://localhost:5173' },
+      }),
+    })) as Response
+    expect(localOptions.status).toBe(204)
+    expect(localOptions.headers.get('allow')).toBe('POST, OPTIONS')
+    expectNoCorsHeaders(localOptions)
+
+    const localGet = (await GET({
+      request: new Request(LOCAL_DEV_URI, { method: 'GET' }),
+    })) as Response
+    expect(localGet.status).toBe(405)
+    expect(localGet.headers.get('allow')).toBe('POST, OPTIONS')
+    expectNoCorsHeaders(localGet)
   })
 })

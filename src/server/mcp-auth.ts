@@ -195,13 +195,46 @@ export type AuthenticateMcpOptions = {
   keys?: JWTVerifyGetKey
 }
 
+export const MCP_ALLOW_HEADER = 'POST, OPTIONS'
+
 export const MCP_CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': MCP_ALLOW_HEADER,
   'Access-Control-Allow-Headers':
     'Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id',
   'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
 } as const
+
+/**
+ * Returns `true` when the request carries a foreign `Origin` header (including
+ * `Origin: null` or malformed values) or cross-origin Fetch Metadata. Non-browser
+ * clients that omit browser origin headers return `false`.
+ */
+export function isForeignOrigin(request: Request): boolean {
+  const originHeader = request.headers.get('origin')
+  if (originHeader !== null) {
+    try {
+      const requestOrigin = new URL(request.url).origin
+      const parsedOrigin = new URL(originHeader).origin
+      return parsedOrigin === 'null' || parsedOrigin !== requestOrigin
+    } catch {
+      return true
+    }
+  }
+
+  const fetchSite = request.headers.get('sec-fetch-site')
+  return fetchSite !== null && fetchSite !== 'same-origin' && fetchSite !== 'none'
+}
+
+function mcpForeignOriginResponse(): Response {
+  return Response.json(
+    {
+      error: 'forbidden',
+      error_description: 'Cross-origin requests are not allowed in local dev mode.',
+    },
+    { status: 403 },
+  )
+}
 
 /**
  * Returns a copy of `response` with the `/api/mcp` CORS headers applied.
@@ -221,9 +254,59 @@ export function withMcpCors(response: Response): Response {
 }
 
 /**
+ * Builds the `OPTIONS /api/mcp` preflight response. In unauthenticated `dev`
+ * mode, foreign origins are rejected and wildcard CORS headers are omitted so
+ * websites open in the browser cannot access local todos without a token.
+ */
+export function mcpPreflightResponse(
+  request: Request,
+  mode: McpAuthMode = getMcpAuthMode(),
+): Response {
+  if (mode.kind === 'dev') {
+    if (isForeignOrigin(request)) {
+      return mcpForeignOriginResponse()
+    }
+    return new Response(null, {
+      status: 204,
+      headers: { Allow: MCP_ALLOW_HEADER },
+    })
+  }
+
+  return new Response(null, {
+    status: 204,
+    headers: { Allow: MCP_ALLOW_HEADER, ...MCP_CORS_HEADERS },
+  })
+}
+
+/**
+ * Builds the `405 Method Not Allowed` response for unsupported `/api/mcp`
+ * methods, rejecting foreign origins and omitting wildcard CORS in `dev` mode.
+ */
+export function mcpMethodNotAllowedResponse(
+  request: Request,
+  mode: McpAuthMode = getMcpAuthMode(),
+): Response {
+  if (mode.kind === 'dev') {
+    if (isForeignOrigin(request)) {
+      return mcpForeignOriginResponse()
+    }
+    return new Response('Method Not Allowed', {
+      status: 405,
+      headers: { Allow: MCP_ALLOW_HEADER },
+    })
+  }
+
+  return new Response('Method Not Allowed', {
+    status: 405,
+    headers: { Allow: MCP_ALLOW_HEADER, ...MCP_CORS_HEADERS },
+  })
+}
+
+/**
  * Authenticates an incoming `/api/mcp` request. Returns verified `AuthInfo`
  * on success or a ready-to-return HTTP `Response` (`401` with RFC 9728
- * `WWW-Authenticate` metadata, or `503` when MCP OAuth is disabled).
+ * `WWW-Authenticate` metadata, `403` for cross-origin requests in unauthenticated
+ * `dev` mode, or `503` when MCP OAuth is disabled).
  * Browser session cookies are never inspected.
  */
 export async function authenticateMcpRequest(
@@ -240,6 +323,9 @@ export async function authenticateMcpRequest(
   }
 
   if (mode.kind === 'dev') {
+    if (isForeignOrigin(request)) {
+      return mcpForeignOriginResponse()
+    }
     return {
       token: 'dev-local',
       clientId: 'dev-local',

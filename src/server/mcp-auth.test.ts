@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vite-plus/test'
 import {
   authenticateMcpRequest,
   getMcpAuthMode,
+  isForeignOrigin,
   MCP_CORS_HEADERS,
   MCP_READ_SCOPE,
   MCP_WRITE_SCOPE,
@@ -258,6 +259,97 @@ describe('authenticateMcpRequest', () => {
     if (dev instanceof Response) return
     expect(dev.clientId).toBe('dev-local')
     expect(dev.scopes).toEqual([MCP_READ_SCOPE, MCP_WRITE_SCOPE])
+
+    const sameOriginDev = await authenticateMcpRequest(
+      new Request('http://localhost:5173/api/mcp', {
+        method: 'POST',
+        headers: { Origin: 'http://localhost:5173' },
+      }),
+      { mode: { kind: 'dev' } },
+    )
+    expect(sameOriginDev).not.toBeInstanceOf(Response)
+
+    const foreignHeaderSets: Array<Record<string, string>> = [
+      { Origin: 'https://evil.example' },
+      { Origin: 'http://localhost:9999' },
+      { Origin: 'null' },
+      { 'Sec-Fetch-Site': 'cross-site' },
+    ]
+    for (const headers of foreignHeaderSets) {
+      const blocked = await authenticateMcpRequest(
+        new Request('http://localhost:5173/api/mcp', { method: 'POST', headers }),
+        { mode: { kind: 'dev' } },
+      )
+      expect(blocked).toBeInstanceOf(Response)
+      if (!(blocked instanceof Response)) continue
+      expect(blocked.status).toBe(403)
+      expect(blocked.headers.get('access-control-allow-origin')).toBeNull()
+    }
+  })
+})
+
+describe('isForeignOrigin', () => {
+  it('allows absent or same-origin headers and rejects foreign or opaque origins', () => {
+    expect(isForeignOrigin(new Request('http://localhost:5173/api/mcp', { method: 'POST' }))).toBe(
+      false,
+    )
+    expect(
+      isForeignOrigin(
+        new Request('http://localhost:5173/api/mcp', {
+          method: 'POST',
+          headers: { Origin: 'http://localhost:5173' },
+        }),
+      ),
+    ).toBe(false)
+    expect(
+      isForeignOrigin(
+        new Request('http://localhost:5173/api/mcp', {
+          method: 'POST',
+          headers: { 'Sec-Fetch-Site': 'same-origin' },
+        }),
+      ),
+    ).toBe(false)
+
+    expect(
+      isForeignOrigin(
+        new Request('http://localhost:5173/api/mcp', {
+          method: 'POST',
+          headers: { Origin: 'https://evil.example' },
+        }),
+      ),
+    ).toBe(true)
+    expect(
+      isForeignOrigin(
+        new Request('http://localhost:5173/api/mcp', {
+          method: 'POST',
+          headers: { Origin: 'null' },
+        }),
+      ),
+    ).toBe(true)
+    expect(
+      isForeignOrigin(
+        new Request('http://localhost:5173/api/mcp', {
+          method: 'POST',
+          headers: { Origin: 'file:///tmp/page.html' },
+        }),
+      ),
+    ).toBe(true)
+    expect(
+      isForeignOrigin(
+        new Request('http://localhost:5173/api/mcp', {
+          method: 'POST',
+          headers: { 'Sec-Fetch-Site': 'cross-site' },
+        }),
+      ),
+    ).toBe(true)
+    expect(
+      isForeignOrigin(
+        new Request('http://localhost:5173/api/mcp', {
+          method: 'POST',
+          headers: { 'Sec-Fetch-Site': 'same-site' },
+        }),
+      ),
+    ).toBe(true)
   })
 })
 
