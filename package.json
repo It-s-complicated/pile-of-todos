@@ -20,8 +20,10 @@
   },
   "dependencies": {
     "@lucide/solid": "^1.91.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "@solidjs/router": "^2.0.1",
     "@solidjs/web": "^2.0.5",
+    "@valibot/to-json-schema": "^1.8.1",
     "drizzle-orm": "1.0.0-rc.6",
     "filesystem-routing": "0.5.0",
     "jose": "^6.3.1",

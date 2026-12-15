@@ -8,13 +8,30 @@ import routes from 'virtual:file-routes'
 
 import { findSession, getSignInMode, SESSION_COOKIE, sessionCookie } from './server/auth'
 import { getDatabase } from './server/db/client'
+import {
+  PROTECTED_RESOURCE_METADATA_PATHS,
+  protectedResourceMetadataResponse,
+} from './server/mcp-auth'
 
 let signInChecked = false
 
 /**
+ * Serves RFC 9728 Protected Resource Metadata before browser auth or route
+ * matching so OAuth 2.1 MCP clients can discover Pocket ID without cookies.
+ */
+const mcpDiscovery: StartMiddleware = (event, next) => {
+  const { pathname } = new URL(event.request.url)
+  if (PROTECTED_RESOURCE_METADATA_PATHS.has(pathname)) {
+    return protectedResourceMetadataResponse(event.request)
+  }
+  return next()
+}
+
+/**
  * Looks up the session cookie for every request and puts it on
  * `event.locals.session` for server functions and API routes. A session that
- * was extended gets its cookie resent with the new expiry.
+ * was extended gets its cookie resent with the new expiry. `/api/mcp` uses
+ * OAuth Bearer tokens exclusively and never honors browser cookies.
  */
 const session: StartMiddleware = async (event, next) => {
   // A production server without sign-in configuration answers server
@@ -22,6 +39,12 @@ const session: StartMiddleware = async (event, next) => {
   // instead of letting anyone in. Not for the page: `vp build` prerenders
   // the shell through this chain, without production secrets.
   const { pathname } = new URL(event.request.url)
+  if (pathname === '/api/mcp') {
+    event.locals.session = null
+    event.locals.sessionToken = null
+    return next()
+  }
+
   if (!signInChecked && (pathname.startsWith('/api/') || pathname.startsWith('/_server'))) {
     getSignInMode()
     signInChecked = true
@@ -40,4 +63,4 @@ const session: StartMiddleware = async (event, next) => {
   return response
 }
 
-export default [session, createAPIHandler(routes)] satisfies StartMiddleware[]
+export default [mcpDiscovery, session, createAPIHandler(routes)] satisfies StartMiddleware[]

@@ -24,6 +24,9 @@ declare module 'virtual:solid-env/server' {
     readonly "OIDC_CLIENT_ID": __Out<__Schema["server"]["OIDC_CLIENT_ID"]>;
     readonly "OIDC_CLIENT_SECRET": __Out<__Schema["server"]["OIDC_CLIENT_SECRET"]>;
     readonly "ALLOWED_OIDC_SUB": __Out<__Schema["server"]["ALLOWED_OIDC_SUB"]>;
+    readonly "MCP_OAUTH_ISSUER": __Out<__Schema["server"]["MCP_OAUTH_ISSUER"]>;
+    readonly "MCP_RESOURCE_URI": __Out<__Schema["server"]["MCP_RESOURCE_URI"]>;
+    readonly "MCP_OAUTH_ALLOWED_SUBS": __Out<__Schema["server"]["MCP_OAUTH_ALLOWED_SUBS"]>;
     readonly "DEV_SIGN_IN": __Out<__Schema["server"]["DEV_SIGN_IN"]>;
   };
   export { env };
