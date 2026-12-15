@@ -4,9 +4,11 @@ import { beforeAll, describe, expect, it } from 'vite-plus/test'
 import {
   authenticateMcpRequest,
   getMcpAuthMode,
+  MCP_CORS_HEADERS,
   MCP_READ_SCOPE,
   MCP_WRITE_SCOPE,
   protectedResourceMetadataResponse,
+  withMcpCors,
   type McpOAuthConfig,
 } from './mcp-auth'
 
@@ -193,6 +195,10 @@ describe('authenticateMcpRequest', () => {
     const header = result.headers.get('www-authenticate') ?? ''
     expect(header).toContain(`resource_metadata="${resourceMetadataUrl}"`)
     expect(header).toContain(`scope="${MCP_READ_SCOPE}"`)
+    for (const [name, value] of Object.entries(MCP_CORS_HEADERS)) {
+      expect(result.headers.get(name)).toBe(value)
+    }
+    expect(result.headers.get('access-control-allow-credentials')).toBeNull()
   })
 
   it('rejects ID tokens (typ: JWT), wrong aud, wrong iss, wrong signature, expired tokens, and disallowed subs', async () => {
@@ -238,7 +244,12 @@ describe('authenticateMcpRequest', () => {
       mode: { kind: 'disabled', reason: 'not configured' },
     })
     expect(disabled).toBeInstanceOf(Response)
-    expect((disabled as Response).status).toBe(503)
+    if (!(disabled instanceof Response)) return
+    expect(disabled.status).toBe(503)
+    for (const [name, value] of Object.entries(MCP_CORS_HEADERS)) {
+      expect(disabled.headers.get(name)).toBe(value)
+    }
+    expect(disabled.headers.get('access-control-allow-credentials')).toBeNull()
 
     const dev = await authenticateMcpRequest(new Request(resourceUri, { method: 'POST' }), {
       mode: { kind: 'dev' },
@@ -247,6 +258,33 @@ describe('authenticateMcpRequest', () => {
     if (dev instanceof Response) return
     expect(dev.clientId).toBe('dev-local')
     expect(dev.scopes).toEqual([MCP_READ_SCOPE, MCP_WRITE_SCOPE])
+  })
+})
+
+describe('withMcpCors', () => {
+  it('attaches MCP CORS headers without credentials while preserving status, headers, and body', async () => {
+    const original = Response.json(
+      { error: 'insufficient_scope' },
+      {
+        status: 403,
+        headers: { 'WWW-Authenticate': 'Bearer error="insufficient_scope"' },
+      },
+    )
+
+    const wrapped = withMcpCors(original)
+
+    expect(wrapped.status).toBe(403)
+    expect(wrapped.headers.get('www-authenticate')).toBe('Bearer error="insufficient_scope"')
+    expect(wrapped.headers.get('access-control-allow-origin')).toBe('*')
+    expect(wrapped.headers.get('access-control-allow-methods')).toBe('POST, OPTIONS')
+    expect(wrapped.headers.get('access-control-allow-headers')).toBe(
+      'Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id',
+    )
+    expect(wrapped.headers.get('access-control-expose-headers')).toBe(
+      'WWW-Authenticate, Mcp-Session-Id',
+    )
+    expect(wrapped.headers.get('access-control-allow-credentials')).toBeNull()
+    expect(await wrapped.json()).toEqual({ error: 'insufficient_scope' })
   })
 })
 

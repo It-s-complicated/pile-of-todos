@@ -195,6 +195,31 @@ export type AuthenticateMcpOptions = {
   keys?: JWTVerifyGetKey
 }
 
+export const MCP_CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers':
+    'Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
+} as const
+
+/**
+ * Returns a copy of `response` with the `/api/mcp` CORS headers applied.
+ * Never sets `Access-Control-Allow-Credentials` because `/api/mcp` is
+ * cookie-isolated and authenticates exclusively with Bearer tokens.
+ */
+export function withMcpCors(response: Response): Response {
+  const headers = new Headers(response.headers)
+  for (const [name, value] of Object.entries(MCP_CORS_HEADERS)) {
+    headers.set(name, value)
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
 /**
  * Authenticates an incoming `/api/mcp` request. Returns verified `AuthInfo`
  * on success or a ready-to-return HTTP `Response` (`401` with RFC 9728
@@ -210,7 +235,7 @@ export async function authenticateMcpRequest(
   if (mode.kind === 'disabled') {
     return Response.json(
       { error: 'service_unavailable', error_description: mode.reason },
-      { status: 503 },
+      { status: 503, headers: MCP_CORS_HEADERS },
     )
   }
 
@@ -233,10 +258,12 @@ export async function authenticateMcpRequest(
       resourceMetadataUrl: mode.config.resourceMetadataUrl,
     })
   } catch (error) {
-    return bearerAuthChallengeResponse(error, {
-      requiredScopes: [MCP_READ_SCOPE],
-      resourceMetadataUrl: mode.config.resourceMetadataUrl,
-    })
+    return withMcpCors(
+      bearerAuthChallengeResponse(error, {
+        requiredScopes: [MCP_READ_SCOPE],
+        resourceMetadataUrl: mode.config.resourceMetadataUrl,
+      }),
+    )
   }
 }
 
