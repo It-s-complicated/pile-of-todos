@@ -7,6 +7,7 @@ import type {
   QueuedTodoMutationEntry,
 } from '@/lib/offline-todo-mutation-queue'
 import type { TodoMutationIntent, TodoMutationResult } from '@/lib/todo-mutation-intent'
+import { isStaleClient } from '@/lib/stale-client'
 import { mergeTodoReadModel } from '@/lib/todo-read-model-overlay'
 import { isUnauthorized } from '@/lib/unauthorized'
 import { weekFields, type Week } from '@/lib/weeks'
@@ -48,6 +49,8 @@ export type TodoStoreOptions = {
   fetchTodos: () => Promise<Todo[]>
   isOnline: () => boolean
   now?: () => number
+  /** Called when the server runs a newer build that this tab can't call. */
+  onStaleClient?: () => void
   /** Called when the server says this browser is no longer signed in. */
   onUnauthorized?: () => void
   queue: OfflineTodoMutationQueue
@@ -132,6 +135,8 @@ export function createTodoStore(options: TodoStoreOptions) {
   let isFlushing = false
   let lastError: TodoStoreError | null = null
   let retryCount = 0
+  /** Set once the server turned out to run a newer build; a reload clears it. */
+  let staleClient = false
   let cancelRetry: (() => void) | null = null
   let refreshSequence = 0
   let appliedRefresh = 0
@@ -161,6 +166,17 @@ export function createTodoStore(options: TodoStoreOptions) {
     clearScheduledRetry()
     lastError = { kind: 'unauthorized', message: 'Signed out. Sign in again to sync your changes.' }
     options.onUnauthorized?.()
+  }
+
+  /**
+   * Sending again can't help until the new version is loaded: changes stay
+   * queued, and every later send or retry asks for the update instead.
+   */
+  function failStaleClient() {
+    staleClient = true
+    clearScheduledRetry()
+    lastError = { kind: 'retryable', message: 'The app was updated. Loading the new version…' }
+    options.onStaleClient?.()
   }
 
   function clearScheduledRetry() {
@@ -197,6 +213,8 @@ export function createTodoStore(options: TodoStoreOptions) {
    * newer than the last applied replaces it. Resolves false on failure.
    */
   async function refresh(): Promise<boolean> {
+    if (staleClient) return false
+
     const sequence = ++refreshSequence
 
     try {
@@ -215,6 +233,9 @@ export function createTodoStore(options: TodoStoreOptions) {
       if (isUnauthorized(error)) {
         failUnauthorized()
         emit()
+      } else if (isStaleClient(error)) {
+        failStaleClient()
+        emit()
       }
       return false
     }
@@ -224,6 +245,12 @@ export function createTodoStore(options: TodoStoreOptions) {
   async function flush(): Promise<void> {
     // Signing in again reloads the page, which starts a new store.
     if (isFlushing || !options.isOnline() || lastError?.kind === 'unauthorized') {
+      return
+    }
+
+    if (staleClient) {
+      failStaleClient()
+      emit()
       return
     }
 
@@ -248,6 +275,7 @@ export function createTodoStore(options: TodoStoreOptions) {
           )
         } catch (error) {
           if (isUnauthorized(error)) failUnauthorized()
+          else if (isStaleClient(error)) failStaleClient()
           else failRetryable(errorMessage(error, 'Could not reach the server'))
           return
         }
@@ -271,7 +299,9 @@ export function createTodoStore(options: TodoStoreOptions) {
 
       if (accepted.length > 0) {
         if (!(await refresh())) {
-          if (lastError?.kind !== 'unauthorized') failRetryable('Could not load the saved todos')
+          if (lastError?.kind !== 'unauthorized' && !staleClient) {
+            failRetryable('Could not load the saved todos')
+          }
           return
         }
 

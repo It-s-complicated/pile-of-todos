@@ -20,9 +20,9 @@ const server = vi.hoisted(() => ({
 
 vi.mock('@/lib/todos-api', () => ({
   fetchTodos: () => server.current!.fetchTodos(),
-  sendTodoMutation: (
-    intent: Parameters<ReturnType<typeof createFakeTodoServer>['sendTodoMutation']>[0],
-  ) => server.current!.sendTodoMutation(intent),
+  saveTodoMutation: (
+    intent: Parameters<ReturnType<typeof createFakeTodoServer>['saveTodoMutation']>[0],
+  ) => server.current!.saveTodoMutation(intent),
 }))
 
 vi.mock('@/lib/auth-api', () => ({

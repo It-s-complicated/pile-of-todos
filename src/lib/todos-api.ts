@@ -22,7 +22,7 @@ export const fetchTodos = GET(async (): Promise<Todo[]> => {
 })
 
 /** Applies one queued mutation. Safe to resend: the server applies a mutation ID once. */
-export async function sendTodoMutation(intent: TodoMutationIntent): Promise<TodoMutationResult> {
+export async function saveTodoMutation(intent: TodoMutationIntent): Promise<TodoMutationResult> {
   'use server'
   requireSession()
   try {
