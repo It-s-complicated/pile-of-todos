@@ -168,7 +168,10 @@ export function createTodoStore(options: TodoStoreOptions) {
     options.onUnauthorized?.()
   }
 
-  /** Retrying can't help until the new version is loaded; changes stay queued. */
+  /**
+   * Sending again can't help until the new version is loaded: changes stay
+   * queued, and every later send or retry asks for the update instead.
+   */
   function failStaleClient() {
     staleClient = true
     clearScheduledRetry()
@@ -210,6 +213,8 @@ export function createTodoStore(options: TodoStoreOptions) {
    * newer than the last applied replaces it. Resolves false on failure.
    */
   async function refresh(): Promise<boolean> {
+    if (staleClient) return false
+
     const sequence = ++refreshSequence
 
     try {
@@ -240,6 +245,12 @@ export function createTodoStore(options: TodoStoreOptions) {
   async function flush(): Promise<void> {
     // Signing in again reloads the page, which starts a new store.
     if (isFlushing || !options.isOnline() || lastError?.kind === 'unauthorized') {
+      return
+    }
+
+    if (staleClient) {
+      failStaleClient()
+      emit()
       return
     }
 

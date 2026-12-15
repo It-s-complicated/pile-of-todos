@@ -17,6 +17,11 @@ const pwa = VitePWA({
   injectRegister: false,
   includeAssets: ['favicon.svg', 'icon.svg'],
   workbox: {
+    // registerType 'autoUpdate' only sets these when the plugin injects the
+    // registration; src/lib/app-update.ts registers it instead. Without them
+    // a new worker waits until every window of the app is closed.
+    skipWaiting: true,
+    clientsClaim: true,
     // The OAuth callback is a client page, so every navigation can fall back
     // to the shell. Server routes are only ever fetched, never navigated to.
     navigateFallbackDenylist: [/^\/api\//, /^\/_server/],

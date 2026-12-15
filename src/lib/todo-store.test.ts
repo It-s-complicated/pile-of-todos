@@ -29,12 +29,15 @@ function createHarness(
     fetchGate: null as Promise<void> | null,
   }
   const sent: TodoMutationIntent[] = []
+  /** Every call to the server, including ones that fail. */
+  const calls = { count: 0 }
   const retries: { delay: number; run: () => void }[] = []
 
   const unauthorized = { count: 0 }
   const staleClient = { count: 0 }
 
   function assertReachable() {
+    calls.count += 1
     if (!network.reachable) {
       throw new TypeError('Failed to fetch')
     }
@@ -92,7 +95,7 @@ function createHarness(
     storage,
   })
 
-  return { db, network, retries, sent, staleClient, storage, store, unauthorized }
+  return { calls, db, network, retries, sent, staleClient, storage, store, unauthorized }
 }
 
 /** Lets pending promise callbacks (fetches, sends) run. */
@@ -410,13 +413,32 @@ describe('createTodoStore', () => {
     })
     expect(listTodos(db)).toEqual([])
 
-    // The new version starts from the same storage and sends the change.
+    // Until the new version loads, nothing more reaches the server; every
+    // attempt asks for the update again and keeps the message.
+    const callsBefore = harness.calls.count
+    store.createTodo('Also written on the old version', null)
+    await settle()
+    await store.retry()
+    store.handleOnline()
+    await settle()
+
+    expect(harness.calls.count).toBe(callsBefore)
+    expect(staleClient.count).toBe(4)
+    expect(store.getState().pending).toHaveLength(2)
+    expect(store.getState().lastError?.message).toBe(
+      'The app was updated. Loading the new version…',
+    )
+
+    // The new version starts from the same storage and sends the changes.
     network.stale = false
     const reloaded = createHarness(harness.storage, db)
     await reloaded.store.start()
     await settle()
 
-    expect(labels(listTodos(db))).toEqual(['Written on the old version'])
+    expect(labels(listTodos(db)).toSorted()).toEqual([
+      'Also written on the old version',
+      'Written on the old version',
+    ])
     expect(reloaded.store.getState().pending).toEqual([])
   })
 })
