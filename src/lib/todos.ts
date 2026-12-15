@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js'
 
 import { getCurrentDeviceId } from '@/db/collections'
+import { updateApp } from '@/lib/app-update'
 import { useAuth } from '@/lib/auth'
 import { connectLiveUpdates } from '@/lib/live-updates'
 import { createOfflineTodoMutationQueue } from '@/lib/offline-todo-mutation-queue'
@@ -14,6 +15,7 @@ function createTodos() {
     deviceId: getCurrentDeviceId,
     fetchTodos,
     isOnline: () => navigator.onLine,
+    onStaleClient: () => void updateApp(),
     onUnauthorized: () => stop(),
     queue: createOfflineTodoMutationQueue(),
     sendMutation: sendTodoMutation,

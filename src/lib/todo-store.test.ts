@@ -22,6 +22,8 @@ function createHarness(
     online: true,
     reachable: true,
     signedIn: true,
+    /** The server runs a newer build that doesn't know this tab's functions. */
+    stale: false,
     loseNextResponse: false,
     /** While set, loading the list waits for it. */
     fetchGate: null as Promise<void> | null,
@@ -30,6 +32,7 @@ function createHarness(
   const retries: { delay: number; run: () => void }[] = []
 
   const unauthorized = { count: 0 }
+  const staleClient = { count: 0 }
 
   function assertReachable() {
     if (!network.reachable) {
@@ -37,6 +40,13 @@ function createHarness(
     }
     if (!network.signedIn) {
       throw new Response('Sign in first', { status: 401 })
+    }
+    if (network.stale) {
+      // What Solid's client throws for the server's unknown-function 404.
+      throw Object.assign(new Error('Server function is not part of the deployment'), {
+        status: 404,
+        unknownFunction: true,
+      })
     }
   }
 
@@ -48,6 +58,9 @@ function createHarness(
       return listTodos(db)
     },
     isOnline: () => network.online,
+    onStaleClient: () => {
+      staleClient.count += 1
+    },
     onUnauthorized: () => {
       unauthorized.count += 1
     },
@@ -79,7 +92,7 @@ function createHarness(
     storage,
   })
 
-  return { db, network, retries, sent, storage, store, unauthorized }
+  return { db, network, retries, sent, staleClient, storage, store, unauthorized }
 }
 
 /** Lets pending promise callbacks (fetches, sends) run. */
@@ -379,5 +392,31 @@ describe('createTodoStore', () => {
     // Nothing more is sent until a sign-in reloads the page.
     await store.flush()
     expect(unauthorized.count).toBe(1)
+  })
+
+  it('keeps changes queued and asks for the new version after a deploy', async () => {
+    const { network, retries, staleClient, store, db } = harness
+    network.stale = true
+
+    store.createTodo('Written on the old version', null)
+    await settle()
+
+    expect(staleClient.count).toBe(1)
+    expect(retries).toEqual([])
+    expect(store.getState().pending).toHaveLength(1)
+    expect(store.getState().lastError).toEqual({
+      kind: 'retryable',
+      message: 'The app was updated. Loading the new version…',
+    })
+    expect(listTodos(db)).toEqual([])
+
+    // The new version starts from the same storage and sends the change.
+    network.stale = false
+    const reloaded = createHarness(harness.storage, db)
+    await reloaded.store.start()
+    await settle()
+
+    expect(labels(listTodos(db))).toEqual(['Written on the old version'])
+    expect(reloaded.store.getState().pending).toEqual([])
   })
 })
