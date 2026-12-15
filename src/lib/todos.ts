@@ -7,7 +7,7 @@ import { connectLiveUpdates } from '@/lib/live-updates'
 import { createOfflineTodoMutationQueue } from '@/lib/offline-todo-mutation-queue'
 import { getSyncSummary } from '@/lib/sync-status'
 import { createTodoStore } from '@/lib/todo-store'
-import { fetchTodos, sendTodoMutation } from '@/lib/todos-api'
+import { fetchTodos, saveTodoMutation } from '@/lib/todos-api'
 
 function createTodos() {
   const auth = useAuth()
@@ -18,7 +18,7 @@ function createTodos() {
     onStaleClient: () => void updateApp(),
     onUnauthorized: () => stop(),
     queue: createOfflineTodoMutationQueue(),
-    sendMutation: sendTodoMutation,
+    sendMutation: saveTodoMutation,
   })
   const [state, setState] = createSignal(store.getState())
   const [isOnline, setOnline] = createSignal(navigator.onLine)

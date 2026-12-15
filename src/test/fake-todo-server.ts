@@ -30,7 +30,7 @@ export function createFakeTodoServer() {
       return structuredClone(server.todos)
     },
 
-    sendTodoMutation: async (intent: TodoMutationIntent): Promise<TodoMutationResult> => {
+    saveTodoMutation: async (intent: TodoMutationIntent): Promise<TodoMutationResult> => {
       requireSession()
       if (server.refuseNext) {
         const message = server.refuseNext

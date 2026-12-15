@@ -48,7 +48,7 @@ env.ts               - Typed environment variables (virtual:solid-env/server)
 
 ## Live updates
 
-- `sendTodoMutation` calls `emitTodosChanged()` after a change is accepted;
+- `saveTodoMutation` calls `emitTodosChanged()` after a change is accepted;
   `GET /api/events` (signed in only) forwards it to every open tab as a `todos-changed`
   server-sent event (no data), with a heartbeat comment every 20 s.
 - `src/lib/live-updates.ts` listens and the store refetches the whole list

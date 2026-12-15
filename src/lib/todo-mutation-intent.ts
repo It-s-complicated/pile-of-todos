@@ -64,7 +64,7 @@ export type AcceptedTodoMutation = {
 export type TodoMutationRejection = 'invalid' | 'not-found'
 
 /**
- * What `sendTodoMutation` returns. Refusals come back as values so the client
+ * What `saveTodoMutation` returns. Refusals come back as values so the client
  * can tell them apart from transport failures, which throw and are retried.
  */
 export type TodoMutationResult =
