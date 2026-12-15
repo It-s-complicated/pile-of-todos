@@ -40,7 +40,11 @@ function createBrowser() {
   }
 
   vi.stubGlobal('navigator', { onLine: true, serviceWorker: container })
-  vi.stubGlobal('document', new EventTarget())
+  const page = Object.assign(new EventTarget(), {
+    visibilityState: 'visible' as DocumentVisibilityState,
+    activeElement: null as { matches: (selectors: string) => boolean } | null,
+  })
+  vi.stubGlobal('document', page)
   vi.stubGlobal(
     'window',
     Object.assign(new EventTarget(), {
@@ -49,7 +53,12 @@ function createBrowser() {
   )
   vi.stubGlobal('sessionStorage', createMemoryStorage())
 
-  return { registration, reloads, takeOver }
+  /** Puts focus in a text field (true) or on the page (false). */
+  function setTyping(typing: boolean) {
+    page.activeElement = { matches: () => typing }
+  }
+
+  return { page, registration, reloads, setTyping, takeOver }
 }
 
 async function loadAppUpdate() {
@@ -73,9 +82,49 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('a new version found in the background', () => {
+  it('loads at once when nobody is typing', async () => {
+    await loadAppUpdate()
+
+    browser.takeOver()
+
+    expect(browser.reloads.count).toBe(1)
+  })
+
+  it('waits until focus leaves the text field', async () => {
+    await loadAppUpdate()
+    browser.setTyping(true)
+
+    browser.takeOver()
+    expect(browser.reloads.count).toBe(0)
+
+    // Moving to another field is still typing.
+    browser.page.dispatchEvent(new Event('focusout'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(browser.reloads.count).toBe(0)
+
+    browser.setTyping(false)
+    browser.page.dispatchEvent(new Event('focusout'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(browser.reloads.count).toBe(1)
+  })
+
+  it('loads while the app is hidden, keeping nothing being typed on screen', async () => {
+    await loadAppUpdate()
+    browser.setTyping(true)
+
+    browser.takeOver()
+    browser.page.visibilityState = 'hidden'
+    browser.page.dispatchEvent(new Event('visibilitychange'))
+
+    expect(browser.reloads.count).toBe(1)
+  })
+})
+
 describe('updateApp', () => {
-  it('installs the new worker and reloads when it takes over', async () => {
+  it('installs the new worker and reloads when it takes over, even while typing', async () => {
     const { updateApp } = await loadAppUpdate()
+    browser.setTyping(true)
     const worker = new FakeWorker()
     browser.registration.next = worker
 

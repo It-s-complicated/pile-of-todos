@@ -3,6 +3,8 @@
 // A new worker activates as soon as it installs and takes control of open
 // windows (skipWaiting and clientsClaim in vite.config.ts), so the update
 // flow is: ask for a new worker, and reload once a new worker takes over.
+// A reload would lose what is being typed, so a takeover found by the
+// background checks waits until no text field has focus or the app is hidden.
 //
 // Browsers only look for a new worker on a full navigation. An installed app
 // on a phone is usually resumed from the background instead, and the router
@@ -16,7 +18,8 @@ const RELOAD_GUARD_KEY = 'pile-of-todos-stale-reload'
 const RELOAD_GUARD_MS = 60 * 1000
 
 let registration: Promise<ServiceWorkerRegistration> | null = null
-let reloadOnTakeover = false
+/** What a new worker taking control does: nothing, reload when idle, or reload now. */
+let onTakeover: 'ignore' | 'reload-when-idle' | 'reload-now' = 'ignore'
 let updating = false
 
 /** Registers the service worker and checks for new versions. Production only. */
@@ -24,12 +27,13 @@ export function registerAppUpdates(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
 
   // A first visit's worker taking control is no new version.
-  reloadOnTakeover = navigator.serviceWorker.controller !== null
+  if (navigator.serviceWorker.controller !== null) {
+    onTakeover = 'reload-when-idle'
+  }
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloadOnTakeover) {
-      window.location.reload()
-    }
+    if (onTakeover === 'reload-now') window.location.reload()
+    else if (onTakeover === 'reload-when-idle') reloadWhenIdle()
   })
 
   let lastUpdateCheck = Date.now()
@@ -88,7 +92,8 @@ export async function updateApp(attempt = 1): Promise<void> {
 
   if (updating) return
   updating = true
-  reloadOnTakeover = true
+  // Changes can't be saved until the new version loads: don't wait for typing to stop.
+  onTakeover = 'reload-now'
 
   try {
     await current.update()
@@ -129,6 +134,30 @@ function activates(worker: ServiceWorker): Promise<boolean> {
     worker.addEventListener('statechange', settle)
     settle()
   })
+}
+
+/** Reloads now, or once no text field has focus or the app is hidden. */
+function reloadWhenIdle() {
+  const reloadIfIdle = () => {
+    if (document.visibilityState !== 'hidden' && isTyping()) return
+    document.removeEventListener('focusout', afterFocusMoves)
+    document.removeEventListener('visibilitychange', reloadIfIdle)
+    window.location.reload()
+  }
+  // Focus is still moving during focusout; check where it landed.
+  const afterFocusMoves = () => setTimeout(reloadIfIdle, 0)
+
+  document.addEventListener('focusout', afterFocusMoves)
+  document.addEventListener('visibilitychange', reloadIfIdle)
+  reloadIfIdle()
+}
+
+function isTyping() {
+  const element = document.activeElement
+  return (
+    element?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])') ??
+    false
+  )
 }
 
 /**
