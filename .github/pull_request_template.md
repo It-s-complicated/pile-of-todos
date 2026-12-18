@@ -4,7 +4,7 @@
 
 ## Simplicity exceptions
 
-<!-- Write “None” or explain each custom alternative to existing functionality,
+<!-- Write "None" or explain each custom alternative to existing functionality,
 new dependency, and substantial new abstraction. What simpler option did you
 check? Which current requirement does it miss? Why is the added cost worth it? -->
 
