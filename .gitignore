@@ -25,7 +25,8 @@ dist-ssr
 
 session-ses*.md
 
-.agents/skills
+.agents/skills/*
+!.agents/skills/todo-review/
 .opencode
 .ocx
 .worktrees/

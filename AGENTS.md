@@ -33,6 +33,30 @@ The move from Vue, TanStack DB, Supabase and Netlify is in progress; see
 - [Styling](.agents/styling.md)
 - [Architecture](.agents/architecture.md)
 
+## Keep it simple
+
+- Before coding, state the behavior needed today. Check the platform, the
+  installed framework and library APIs (Solid, the router, the Solid Vite
+  plugin, Valibot, Drizzle, `vite-plugin-pwa`) and existing app code. Reuse
+  what fits. Prefer a little code over a new dependency.
+- Test observable behavior, not implementation details. Never reproduce the
+  production algorithm to compute expected results. A behavior-preserving
+  rewrite should leave tests green.
+
+## Pull requests and review
+
+- Use the [PR template](.github/pull_request_template.md) even when creating
+  a PR from a CLI or agent. For each custom alternative to existing
+  functionality, new dependency, or substantial new abstraction, explain in
+  the PR body what simpler option was considered, which requirement it
+  misses, and why the added cost is justified. Write "None" if there are no
+  exceptions.
+- When reviewing a diff or PR, or before marking a change ready, use the
+  [todo-review skill](.agents/skills/todo-review/SKILL.md) for both
+  **correctness** and **simplicity**. Assign one role to each independent
+  reviewer. If reviewing alone, do two separate passes. Either role can block
+  approval.
+
 ## Solid 2 development
 
 The [official template](https://github.com/solidjs/templates/blob/main/solid-v2/fullstack/AGENTS.md)
