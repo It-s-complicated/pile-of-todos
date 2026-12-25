@@ -116,7 +116,9 @@ const createTodoInput = toStandardJsonSchema(
         v.string(),
         v.minLength(1),
         v.maxLength(200),
-        v.description('Optional idempotency key so retries do not create duplicate todos.'),
+        v.description(
+          'Optional idempotency key chosen before the first attempt and reused unchanged on retries so lost responses do not create duplicate todos.',
+        ),
       ),
     ),
   }),
@@ -266,7 +268,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
   const server = new McpServer(
     { name: 'pile-of-todos', version: '1.0.0' },
     {
-      instructions: `Single-user weekly todo planner. Each todo label is plain text (never Markdown or bullet lists), rendered as a single scannable task item: write one concrete, actionable task per todo (keep it short, hard limit ${MAX_MCP_LABEL_LENGTH} characters). Planning lanes: backlog (week: null, default for new captures unless a week is specified), current (this week's real commitments—only schedule here when asked), future (later ISO weeks), unfinished (past-week incomplete tasks needing triage via update_todo), finished (done: true, unarchived), and archived (archived: true, hidden from active lanes). Every response includes currentWeek in ISO YYYY-Www format (Monday–Sunday); call list_todos first to get currentWeek or check for existing todos before creating one, and pass idempotencyKey when retrying create_todo. Lifecycle: mark completed work done: true, clear closed work with archived: true, and reserve soft_delete_todo for mistakes or unwanted tasks (reversible via restore_todo).`,
+      instructions: `Single-user weekly todo planner. Each todo label is plain text (never Markdown or bullet lists), rendered as a single scannable task item: write one concrete, actionable task per todo (keep it short, hard limit ${MAX_MCP_LABEL_LENGTH} characters). Planning lanes: backlog (week: null, default for new captures unless a week is specified), current (this week's real commitments—only schedule here when asked), future (later ISO weeks), unfinished (past-week incomplete tasks needing triage via update_todo), finished (done: true, unarchived), and archived (archived: true, hidden from active lanes). Every response includes currentWeek in ISO YYYY-Www format (Monday–Sunday); call list_todos first to get currentWeek or check for existing todos before creating one, and choose an idempotencyKey before the first create_todo call and reuse it unchanged on retries. Lifecycle: mark completed work done: true, clear closed work with archived: true, and reserve soft_delete_todo for mistakes or unwanted tasks (reversible via restore_todo).`,
     },
   )
 
