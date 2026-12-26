@@ -11,6 +11,7 @@ import {
   type,
   waitFor,
 } from '@/test/dom'
+import type { Me } from '@/lib/auth-api'
 import { addWeeks, getCurrentWeek, weekFields, weekKey } from '@/lib/weeks'
 import { createFakeTodoServer, serverTodo } from '@/test/fake-todo-server'
 
@@ -117,6 +118,44 @@ describe('App', () => {
     expect(document.activeElement).toBe(getByLabel('Open more views'))
   })
 
+  it('waits for the session before offering an account action in More views', async () => {
+    const session = Promise.withResolvers<Me>()
+    server.current!.getMe = () => session.promise
+    await mount('/current')
+    getByLabel('Open more views').click()
+    await waitFor(() => getByText('Archived'))
+    expect(queryAllByText('Sign in')).toEqual([])
+
+    session.resolve({ signedIn: true, displayName: 'octocat' })
+    await waitFor(() => getByText('Sign out'))
+  })
+
+  it('clears a failed sign-out when the cached session expires', async () => {
+    localStorage.setItem(
+      'pile-of-todos-me',
+      JSON.stringify({ signedIn: true, displayName: 'octocat' }),
+    )
+    const session = Promise.withResolvers<Me>()
+    server.current!.getMe = () => session.promise
+    await mount('/current')
+    const { useAuth } = await import('@/lib/auth')
+    const request = Promise.withResolvers<void>()
+    vi.spyOn(useAuth(), 'signOut').mockReturnValueOnce(request.promise)
+    getByLabel('Open more views').click()
+    const signOut = (await waitFor(() => getByText('Sign out'))).closest('button')!
+    signOut.focus()
+    signOut.click()
+    await waitFor(() => expect(signOut.disabled).toBe(true))
+    // Browsers can drop focus when the button becomes disabled.
+    signOut.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    request.reject(new Error('Offline'))
+    await waitFor(() => getByText('Could not sign out. Are you online?'))
+
+    session.resolve({ signedIn: false, displayName: null })
+    await waitFor(() => getByText('Signed out'))
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+
   it('shows each todo in its lane', async () => {
     server.current!.todos.push(
       serverTodo('Someday'),
@@ -204,6 +243,29 @@ describe('App', () => {
 
       await waitFor(() => getByText('Label cannot be empty'))
       expect(server.current!.todos).toEqual([])
+
+      await type(newTask(), 'Buy oat milk')
+      expect(queryAllByText('Label cannot be empty')).toEqual([])
+    })
+
+    it('keeps the draft and chosen week when saving fails and allows a retry', async () => {
+      await mount('/current')
+      await waitFor(() => getByText('No tasks for this week'))
+      await type(newTask(), 'Read later')
+      await select(getByLabel('Week'), '')
+      const { useTodos } = await import('@/lib/todos')
+      vi.spyOn(useTodos(), 'createTodo').mockImplementationOnce(() => {
+        throw new Error('Storage full')
+      })
+      press(newTask(), 'Enter')
+      await waitFor(() => getByText('Storage full'))
+      expect(newTask().value).toBe('Read later')
+      expect(getByLabel<HTMLSelectElement>('Week').value).toBe('')
+
+      press(newTask(), 'Enter')
+      await waitFor(() => expect(url()).toMatch(/^\/backlog#/))
+      expect(queryAllByText('Storage full')).toEqual([])
+      expect(todoLabels()).toEqual(['Read later'])
     })
 
     it('fills in a shared page for the backlog and removes the share parameters', async () => {
@@ -267,6 +329,41 @@ describe('App', () => {
       await waitFor(() => expect(document.querySelector('main textarea')).toBeNull())
       expect(document.activeElement).toBe(getByLabel('Edit task label: Water the plants'))
       expect(todoLabels()).toEqual(['Water the plants'])
+    })
+
+    it('keeps the draft across refreshes but drops it if the task is completed elsewhere', async () => {
+      await mount('/current')
+      const edit = await waitFor(() => getByLabel('Edit task label: Water plants'))
+      edit.click()
+      const field = await waitFor(() => getBySelector<HTMLTextAreaElement>('main textarea'))
+      await type(field, 'Unfinished edit')
+      const { useTodos } = await import('@/lib/todos')
+      const store = useTodos()
+      await store.refresh()
+      await tick()
+      expect(getBySelector<HTMLTextAreaElement>('main textarea').value).toBe('Unfinished edit')
+
+      server.current!.todos[0]!.done = true
+      await store.refresh()
+      await waitFor(() => getByText('Complete'))
+      expect(todoLabels()).toEqual(['Water plants'])
+      expect(document.querySelector('main textarea')).toBeNull()
+
+      getByLabel('Mark incomplete: Water plants').click()
+      await waitFor(() => getByText('Edit'))
+      expect(todoLabels()).toEqual(['Water plants'])
+    })
+
+    it('saves on blur without taking focus back', async () => {
+      await mount('/current')
+      const edit = await waitFor(() => getByLabel('Edit task label: Water plants'))
+      edit.click()
+      const field = await waitFor(() => getBySelector<HTMLTextAreaElement>('main textarea'))
+      await type(field, 'Water the plants')
+      newTask().focus()
+
+      await waitFor(() => expect(todoLabels()).toEqual(['Water the plants']))
+      expect(document.activeElement).toBe(newTask())
     })
 
     it('moves a todo to another week', async () => {
@@ -338,6 +435,34 @@ describe('App', () => {
         '/backlog?share_title=An%20article&share_url=https%3A%2F%2Fexample.com%2Fa',
       ])
       assign.mockRestore()
+    })
+
+    it('disables sign-in until redirect and clears a previous failure on retry', async () => {
+      const retry = Promise.withResolvers<string>()
+      const signIn = vi
+        .spyOn(server.current!, 'startSignIn')
+        .mockRejectedValueOnce(new Error('Offline'))
+        .mockReturnValueOnce(retry.promise)
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+      try {
+        await mount('/current')
+        const button = (await waitFor(() => getByText('Sign in'))).closest('button')!
+        button.click()
+        await waitFor(() => getByText('Could not start the sign-in. Are you online?'))
+        expect(button.disabled).toBe(false)
+
+        button.click()
+        await waitFor(() => getByText('Redirecting...'))
+        expect(document.querySelector('[role="alert"]')).toBeNull()
+        expect(button.disabled).toBe(true)
+        button.click()
+        expect(signIn).toHaveBeenCalledTimes(2)
+        retry.resolve('https://auth.example.test/authorize')
+        await waitFor(() => expect(assign).toHaveBeenCalled())
+        expect(button.disabled).toBe(true)
+      } finally {
+        assign.mockRestore()
+      }
     })
 
     it('shows a session the server ended as signed out, not as an error', async () => {

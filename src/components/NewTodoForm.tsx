@@ -57,19 +57,12 @@ export default function NewTodoForm(props: { currentWeek: Week }) {
   )
 
   function submit() {
-    const result = v.safeParse(todoLabelSchema, label().trim())
-
-    if (!result.success) {
-      setError(result.issues[0].message)
-      return
-    }
-
     const chosen = week()
     let todoId: string
     try {
-      todoId = store.createTodo(result.output, chosen)
+      todoId = store.createTodo(v.parse(todoLabelSchema, label().trim()), chosen)
     } catch (error) {
-      // Saving the queue failed (storage full or blocked): keep the draft.
+      // Keep the draft if validation or local storage fails.
       setError(error instanceof Error ? error.message : 'Unable to create todo.')
       return
     }
@@ -123,7 +116,10 @@ export default function NewTodoForm(props: { currentWeek: Week }) {
               rows={1}
               required
               class="block field-sizing-content max-h-40 min-h-13 w-full resize-y rounded-2xl border border-outline-variant/10 bg-surface-container-highest px-4 py-3 text-body text-on-surface focus:border-primary/40 focus:ring-2 focus:ring-primary/15 focus:outline-none"
-              onInput={(event) => setLabel(event.currentTarget.value)}
+              onInput={(event) => {
+                setLabel(event.currentTarget.value)
+                setError(null)
+              }}
               onKeyDown={(event) => {
                 const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
                 if (event.key !== 'Enter' || modified || event.isComposing) return

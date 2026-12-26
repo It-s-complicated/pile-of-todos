@@ -7,21 +7,17 @@ import { useAuth } from '@/lib/auth'
  * Who is signed in, with Sign in / Sign out. In the "More views" panel, and
  * in place of the composer while signed out.
  */
-export default function AuthStatus(props: { class?: string; showDetailsOnMobile?: boolean }) {
+export default function AuthStatus(props: { class?: string }) {
   const auth = useAuth()
-  const [isWorking, setWorking] = createSignal(false)
-  const [error, setError] = createSignal<string | null>(null)
+  const signedIn = () => auth.status() === 'signed-in'
+  const [status, setStatus] = createSignal<'idle' | 'pending' | 'failed'>('idle')
+  const pending = () => status() === 'pending'
 
-  async function run(action: () => Promise<void>, failure: string) {
-    setWorking(true)
-    setError(null)
-    try {
-      // Both end by leaving the page, so the button stays busy on success.
-      await action()
-    } catch {
-      setError(failure)
-      setWorking(false)
-    }
+  function changeSession() {
+    // Both actions navigate away. Stay disabled until the page leaves.
+    setStatus('pending')
+    const request = signedIn() ? auth.signOut() : auth.signIn()
+    void request.catch(() => setStatus('failed'))
   }
 
   return (
@@ -31,11 +27,7 @@ export default function AuthStatus(props: { class?: string; showDetailsOnMobile?
           <CircleUserRound class="size-5" stroke-width={1.8} aria-hidden="true" />
         </div>
 
-        <div
-          class={
-            props.showDetailsOnMobile ? 'block min-w-0' : 'sr-only min-w-0 sm:not-sr-only sm:block'
-          }
-        >
+        <div class="min-w-0">
           <p class="text-tiny font-semibold tracking-label-wider text-on-surface-variant uppercase">
             Personal
           </p>
@@ -45,52 +37,47 @@ export default function AuthStatus(props: { class?: string; showDetailsOnMobile?
             aria-live="polite"
             aria-atomic="true"
           >
-            <Show
-              when={auth.status() === 'signed-in'}
-              fallback="Sign in to see and plan your tasks"
-            >
+            <Show when={signedIn()} fallback="Sign in to see and plan your tasks">
               Signed in as <span class="text-primary">{auth.displayName()}</span>
             </Show>
           </p>
         </div>
 
-        <Show
-          when={auth.status() === 'signed-in'}
-          fallback={
-            <button
-              type="button"
-              class="ml-auto inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-primary px-4 py-2 text-caption font-semibold text-on-primary transition-all duration-200 hover:-translate-y-0.5 hover:shadow-primary-lift active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
-              disabled={isWorking()}
-              onClick={() =>
-                void run(() => auth.signIn(), 'Could not start the sign-in. Are you online?')
-              }
-            >
-              <KeyRound class="size-3.5" stroke-width={2} aria-hidden="true" />
-              <span>{isWorking() ? 'Redirecting...' : 'Sign in'}</span>
-            </button>
-          }
+        <button
+          type="button"
+          class={[
+            'ml-auto inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-caption font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60',
+            signedIn()
+              ? 'border border-outline-variant/10 bg-surface-container-highest text-on-surface hover:bg-surface-bright active:scale-[0.98]'
+              : 'bg-primary text-on-primary hover:-translate-y-0.5 hover:shadow-primary-lift active:translate-y-0 disabled:hover:translate-y-0 disabled:hover:shadow-none',
+          ]}
+          disabled={pending()}
+          onClick={changeSession}
         >
-          <button
-            type="button"
-            class="ml-auto inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-outline-variant/10 bg-surface-container-highest px-4 py-2 text-caption font-semibold text-on-surface transition-all duration-200 hover:bg-surface-bright active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={isWorking()}
-            onClick={() => void run(() => auth.signOut(), 'Could not sign out. Are you online?')}
+          <Show
+            when={signedIn()}
+            fallback={
+              <>
+                <KeyRound class="size-3.5" stroke-width={2} aria-hidden="true" />
+                <span>{pending() ? 'Redirecting...' : 'Sign in'}</span>
+              </>
+            }
           >
             <LogOut class="size-3.5" stroke-width={2} aria-hidden="true" />
-            <span>{isWorking() ? 'Signing out...' : 'Sign out'}</span>
-          </button>
-        </Show>
+            <span>{pending() ? 'Signing out...' : 'Sign out'}</span>
+          </Show>
+        </button>
       </div>
 
-      <Show when={error()}>
-        {(message) => (
-          <p
-            class="rounded-2xl border border-error/20 bg-error-container/20 px-3 py-2 text-caption text-on-error-container"
-            role="alert"
-          >
-            {message()}
-          </p>
-        )}
+      <Show when={status() === 'failed'}>
+        <p
+          class="rounded-2xl border border-error/20 bg-error-container/20 px-3 py-2 text-caption text-on-error-container"
+          role="alert"
+        >
+          {signedIn()
+            ? 'Could not sign out. Are you online?'
+            : 'Could not start the sign-in. Are you online?'}
+        </p>
       </Show>
     </div>
   )

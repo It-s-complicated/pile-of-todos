@@ -49,11 +49,10 @@ type TodoItemProps = {
 export default function TodoItem(props: TodoItemProps) {
   const inputId = createUniqueId()
   const helpId = `${inputId}-help`
-  const [isEditing, setEditing] = createSignal(false)
-  const [draft, setDraft] = createSignal('')
-  // Mirrors isEditing without waiting for a flush, so a blur that follows
-  // Enter or Escape doesn't save twice.
-  let editing = false
+  // Keep the draft across refreshes unless the task was completed elsewhere.
+  const [draft, setDraft] = createSignal<string | null>((previous = null) =>
+    props.todo.done ? null : previous,
+  )
   let input: HTMLTextAreaElement | undefined
   let editButton: HTMLButtonElement | undefined
 
@@ -76,37 +75,26 @@ export default function TodoItem(props: TodoItemProps) {
   function startEdit() {
     if (props.todo.done) return
 
-    editing = true
     setDraft(props.todo.label)
-    setEditing(true)
     flush()
     input?.focus()
     input?.select()
   }
 
-  function finishEdit(restoreFocus: boolean) {
-    editing = false
-    setEditing(false)
+  function finishEdit(reason: 'Enter' | 'Escape' | 'blur') {
+    const value = draft()
+    if (value === null) return
 
-    if (restoreFocus) {
+    const label = value.trim()
+    if (reason !== 'Escape' && label && label !== props.todo.label) {
+      props.onUpdate({ label })
+    }
+
+    setDraft(null)
+    if (reason !== 'blur') {
       flush()
       editButton?.focus()
     }
-  }
-
-  function saveEdit(restoreFocus = false) {
-    if (!editing) return
-
-    const label = draft().trim()
-    if (label && label !== props.todo.label) {
-      props.onUpdate({ label })
-    }
-    finishEdit(restoreFocus)
-  }
-
-  function cancelEdit() {
-    if (!editing) return
-    finishEdit(true)
   }
 
   return (
@@ -122,7 +110,7 @@ export default function TodoItem(props: TodoItemProps) {
       <div class="col-start-2 min-w-0 space-y-3">
         <div class="flex min-w-0 items-start gap-3 sm:min-h-10 sm:items-center">
           <Show
-            when={isEditing()}
+            when={draft() !== null}
             fallback={
               <div class="min-w-0 flex-1 select-none" onDblClick={startEdit}>
                 <p
@@ -145,21 +133,21 @@ export default function TodoItem(props: TodoItemProps) {
                   input = element
                 }}
                 id={inputId}
-                value={draft()}
+                value={draft() ?? ''}
                 aria-describedby={helpId}
                 rows={3}
                 maxlength={500}
                 class="block field-sizing-content max-h-40 min-h-11 w-full resize-none overflow-y-auto rounded-2xl border border-outline-variant/10 bg-surface-container-highest px-3 py-2 text-body text-on-surface transition-colors duration-200 placeholder:text-on-surface-variant/70 hover:border-outline-variant/20 focus:border-primary/40 focus:ring-2 focus:ring-primary/15 focus:outline-none"
                 onInput={(event) => setDraft(event.currentTarget.value)}
-                onBlur={() => saveEdit()}
+                onBlur={() => finishEdit('blur')}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.isComposing) {
                     event.preventDefault()
-                    saveEdit(true)
+                    finishEdit('Enter')
                   } else if (event.key === 'Escape') {
                     event.preventDefault()
                     event.stopPropagation()
-                    cancelEdit()
+                    finishEdit('Escape')
                   }
                 }}
               />
@@ -169,7 +157,7 @@ export default function TodoItem(props: TodoItemProps) {
             </div>
           </Show>
 
-          <Show when={!props.todo.done && !isEditing()}>
+          <Show when={!props.todo.done && draft() === null}>
             <button
               ref={(element) => {
                 editButton = element
