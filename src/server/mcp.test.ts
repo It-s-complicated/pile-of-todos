@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { openDatabase, type Database } from './db/client'
 import { createTodosMcpHandler } from './mcp'
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './mcp-auth'
-import { listTodos } from './todos'
+import { applyTodoMutation, listTodos } from './todos'
 
 const CURRENT_WEEK = { year: 2026, week: 50 }
 const RESOURCE_URI = 'https://todos.example.test/api/mcp'
@@ -306,5 +306,71 @@ describe('Pile of Todos MCP server', () => {
       .result
     expect(result.isError).toBe(true)
     expect(result.content[0]?.text).toContain('Invalid ISO week')
+  })
+
+  it('enforces the 250-character MCP label limit without blocking status updates on longer existing todos', async () => {
+    const rwAuth = makeAuth([MCP_READ_SCOPE, MCP_WRITE_SCOPE])
+    const atLimit = 'a'.repeat(250)
+    const overLimit = 'a'.repeat(251)
+
+    const createdAtLimit = await rpcCall(
+      handler,
+      {
+        method: 'tools/call',
+        params: { name: 'create_todo', arguments: { label: atLimit } },
+      },
+      rwAuth,
+    )
+    const createdTodo = parseToolJson(createdAtLimit.parsed).todo as { id: string; label: string }
+    expect(createdTodo.label).toBe(atLimit)
+
+    for (const call of [
+      { name: 'create_todo', arguments: { label: overLimit } },
+      { name: 'update_todo', arguments: { id: createdTodo.id, label: overLimit } },
+    ]) {
+      const rejected = await rpcCall(handler, { method: 'tools/call', params: call }, rwAuth)
+      const parsed = rejected.parsed as {
+        error?: { message: string }
+        result?: { isError?: boolean; content: Array<{ text: string }> }
+      }
+      const message = parsed.error?.message ?? parsed.result?.content[0]?.text ?? ''
+      expect(parsed.error !== undefined || parsed.result?.isError === true).toBe(true)
+      expect(message).toContain('250')
+    }
+    expect(listTodos(db)).toHaveLength(1)
+
+    // Existing todos created outside MCP with >250 chars can still be updated when label is omitted.
+    const longId = '00000000-0000-4000-8000-000000000099'
+    applyTodoMutation(db, {
+      client: { deviceId: 'web' },
+      kind: 'create',
+      mutationId: 'web:long-todo',
+      todoId: longId,
+      values: {
+        label: 'x'.repeat(400),
+        weekYear: null,
+        weekNumber: null,
+        done: false,
+        archived: false,
+        createdAt: tick,
+        updatedAt: tick,
+        deletedAt: null,
+      },
+    })
+
+    const updated = parseToolJson(
+      (
+        await rpcCall(
+          handler,
+          {
+            method: 'tools/call',
+            params: { name: 'update_todo', arguments: { id: longId, done: true } },
+          },
+          rwAuth,
+        )
+      ).parsed,
+    ).todo as { done: boolean; label: string }
+    expect(updated.done).toBe(true)
+    expect(updated.label).toHaveLength(400)
   })
 })

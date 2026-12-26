@@ -41,6 +41,8 @@ const LANE_VALUES = [
 ] as const
 type Lane = (typeof LANE_VALUES)[number]
 
+const MAX_MCP_LABEL_LENGTH = 250
+
 const weekStringSchema = v.pipe(
   v.string(),
   v.regex(/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/, 'Week must use ISO format YYYY-Www (e.g. 2026-W50)'),
@@ -50,8 +52,11 @@ const todoIdSchema = v.pipe(v.string(), v.uuid('todoId must be a valid UUID'))
 
 const labelSchema = v.pipe(
   v.string(),
-  v.minLength(1, 'label must contain 1 to 500 characters'),
-  v.maxLength(500, 'label must contain 1 to 500 characters'),
+  v.minLength(1, `label must contain 1 to ${MAX_MCP_LABEL_LENGTH} characters`),
+  v.maxLength(
+    MAX_MCP_LABEL_LENGTH,
+    `label must be at most ${MAX_MCP_LABEL_LENGTH} characters. Keep each todo a short, plain-text actionable task.`,
+  ),
 )
 
 const listTodosInput = toStandardJsonSchema(
@@ -60,7 +65,7 @@ const listTodosInput = toStandardJsonSchema(
       v.pipe(
         v.picklist(LANE_VALUES),
         v.description(
-          'Filter by planning lane: backlog, current, future, unfinished, finished, archived, or all (default: all).',
+          'Filter by planning lane: backlog (unscheduled), current (this week), future (later weeks), unfinished (past-week open), finished (done, unarchived), archived, or all (default: all).',
         ),
       ),
     ),
@@ -90,12 +95,19 @@ const getTodoInput = toStandardJsonSchema(
 
 const createTodoInput = toStandardJsonSchema(
   v.object({
-    label: v.pipe(labelSchema, v.description('Short task description (1-500 characters).')),
+    label: v.pipe(
+      labelSchema,
+      v.description(
+        `Concise plain-text task description, no Markdown or bullet lists (1-${MAX_MCP_LABEL_LENGTH} characters).`,
+      ),
+    ),
     week: v.optional(
       v.nullable(
         v.pipe(
           weekStringSchema,
-          v.description('Target ISO week in YYYY-Www format, or null/omitted for backlog.'),
+          v.description(
+            'Target ISO week in YYYY-Www format (check currentWeek from list_todos), or null/omitted for backlog (default).',
+          ),
         ),
       ),
     ),
@@ -104,7 +116,9 @@ const createTodoInput = toStandardJsonSchema(
         v.string(),
         v.minLength(1),
         v.maxLength(200),
-        v.description('Optional idempotency key so retries do not create duplicate todos.'),
+        v.description(
+          'Optional idempotency key chosen before the first attempt and reused unchanged on retries so lost responses do not create duplicate todos.',
+        ),
       ),
     ),
   }),
@@ -113,12 +127,21 @@ const createTodoInput = toStandardJsonSchema(
 const updateTodoInput = toStandardJsonSchema(
   v.object({
     id: v.pipe(todoIdSchema, v.description('UUID of the todo to update.')),
-    label: v.optional(v.pipe(labelSchema, v.description('Updated task description.'))),
+    label: v.optional(
+      v.pipe(
+        labelSchema,
+        v.description(
+          `Updated concise plain-text task description, no Markdown or bullet lists (1-${MAX_MCP_LABEL_LENGTH} characters).`,
+        ),
+      ),
+    ),
     week: v.optional(
       v.nullable(
         v.pipe(
           weekStringSchema,
-          v.description('Target ISO week in YYYY-Www format, or null to move to backlog.'),
+          v.description(
+            'Target ISO week in YYYY-Www format (e.g. reschedule an unfinished task to currentWeek or a future week), or null to move to backlog.',
+          ),
         ),
       ),
     ),
@@ -245,8 +268,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
   const server = new McpServer(
     { name: 'pile-of-todos', version: '1.0.0' },
     {
-      instructions:
-        'Single-user weekly todo planner. Tasks live either in the backlog (week: null) or in an ISO week (YYYY-Www). Deletes are soft and reversible via restore_todo.',
+      instructions: `Single-user weekly todo planner. Each todo label is plain text (never Markdown or bullet lists), rendered as a single scannable task item: write one concrete, actionable task per todo (keep it short, hard limit ${MAX_MCP_LABEL_LENGTH} characters). Planning lanes: backlog (week: null, default for new captures unless a week is specified), current (this week's real commitments—only schedule here when asked), future (later ISO weeks), unfinished (past-week incomplete tasks needing triage via update_todo), finished (done: true, unarchived), and archived (archived: true, hidden from active lanes). Every response includes currentWeek in ISO YYYY-Www format (Monday–Sunday); call list_todos first to get currentWeek or check for existing todos before creating one, and choose an idempotencyKey before the first create_todo call and reuse it unchanged on retries. Lifecycle: mark completed work done: true, clear closed work with archived: true, and reserve soft_delete_todo for mistakes or unwanted tasks (reversible via restore_todo).`,
     },
   )
 
@@ -346,7 +368,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
     {
       title: 'Create todo',
       description:
-        'Create a new todo in the backlog (week omitted or null) or scheduled for a specific ISO week (YYYY-Www).',
+        'Create a single plain-text todo in the backlog (default when week is omitted or null) or scheduled for a specific ISO week (YYYY-Www). Check list_todos first to get currentWeek or avoid duplicates.',
       inputSchema: createTodoInput,
       annotations: {
         readOnlyHint: false,
@@ -411,7 +433,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
     {
       title: 'Update todo',
       description:
-        'Update label, target ISO week (or null for backlog), done flag, and/or archived flag on an existing todo.',
+        'Update label, target ISO week (reschedule to an ISO week or null for backlog), done flag, and/or archived flag on an existing todo.',
       inputSchema: updateTodoInput,
       annotations: {
         readOnlyHint: false,
