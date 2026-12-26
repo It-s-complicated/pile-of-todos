@@ -117,6 +117,9 @@ export default function AppShell(props: { children?: JSX.Element }) {
             onFocusOut={(event) => {
               const next = event.relatedTarget
               if (next instanceof Node && event.currentTarget.contains(next)) return
+              // Disabling a busy button can blur it. Keep its feedback visible.
+              if (!next && event.target instanceof HTMLButtonElement && event.target.disabled)
+                return
               closeMenu(false)
             }}
           >
@@ -146,7 +149,9 @@ export default function AppShell(props: { children?: JSX.Element }) {
 
                 <div class="space-y-3 border-t border-outline-variant/10 pt-4">
                   <SyncStatus />
-                  <AuthStatus showDetailsOnMobile />
+                  <Show keyed when={auth.status() !== 'unknown' && auth.status()}>
+                    <AuthStatus />
+                  </Show>
                 </div>
               </div>
             </div>
@@ -208,10 +213,7 @@ export default function AppShell(props: { children?: JSX.Element }) {
             <NewTodoForm currentWeek={currentWeek} />
           </Match>
           <Match when={auth.status() === 'signed-out'}>
-            <AuthStatus
-              class="sticky bottom-3 z-30 mx-auto mb-3 w-[min(100%-1rem,48rem)] sm:bottom-4 sm:mb-4"
-              showDetailsOnMobile
-            />
+            <AuthStatus class="sticky bottom-3 z-30 mx-auto mb-3 w-[min(100%-1rem,48rem)] sm:bottom-4 sm:mb-4" />
           </Match>
         </Switch>
       </Show>
