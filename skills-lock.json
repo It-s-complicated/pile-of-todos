@@ -13,6 +13,14 @@
       "source": "electric-sql/electric",
       "sourceType": "github"
     },
+    "evidence-review": {
+      "commit": "c54ddb52626ca164c4d3297091b9002c4c611f0f",
+      "computedHash": "6aca887cb0791c309b02af24bc7906832ec5dfc443981ba1456a5628d17f515b",
+      "ref": "c54ddb52626ca164c4d3297091b9002c4c611f0f",
+      "skillPath": "skills/evidence-review/SKILL.md",
+      "source": "RNGesus/agent-skills",
+      "sourceType": "github"
+    },
     "formisch": {
       "commit": "ea150d8fc3a856801256308b3a83ed79cb3ff3a4",
       "computedHash": "eaba41ef4fc50162e7552d9463561847c4f8427519af1a4343d53b33513246fe",
