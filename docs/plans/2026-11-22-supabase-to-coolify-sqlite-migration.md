@@ -1,11 +1,13 @@
 ---
-status: draft
+status: historical
 updated: 2026-11-22
 ---
 
 # Coolify + SQLite + SolidJS 2 Migration Plan
 
-> Draft. Decided: SolidJS 2 for the UI **and** the server (`@solidjs/vite-plugin`
+> Historical plan. For current sign-in and sync behavior, see the [README](../../README.md).
+>
+> Original decisions: SolidJS 2 for the UI **and** the server (`@solidjs/vite-plugin`
 > start mode, client rendering), SQLite via `node:sqlite`, GitHub OAuth in
 > production, no secrets locally, TanStack DB and Supabase removed. Findings
 > marked **(spike)** were verified on 2026-11-22 against a throwaway Solid 2

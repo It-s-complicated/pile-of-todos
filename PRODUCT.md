@@ -10,9 +10,9 @@ Pile of Todos is built for one person planning and finishing work across a weekl
 
 ## Product Purpose
 
-Pile of Todos exists to make weekly task planning durable, fast, and calm. Success means the user can capture a task without context switching, review work by time horizon, move items between lanes with confidence, and understand sync state without needing to think about Supabase, queued mutations, or snapshot confirmation mechanics.
+Pile of Todos exists to make weekly task planning durable, fast, and calm. Success means the user can capture a task without context switching, review work by time horizon, move items between lanes with confidence, and tell which changes are saved on this device and which have reached the server.
 
-The product is intentionally browser-driven. Supabase handles authentication, confirmed reads, Realtime, and RPC writes, while a local optimistic overlay keeps the planning surface useful while changes are queued, offline, accepted, or awaiting confirmation.
+The browser keeps saved edits visible while offline and until the server confirms them. Changes made on another device appear without a manual refresh.
 
 ## Brand Personality
 

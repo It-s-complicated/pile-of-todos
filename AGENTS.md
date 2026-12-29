@@ -22,9 +22,6 @@ Node server with SQLite. Single user. Runs locally without any secret.
 - **PWA**: `vite-plugin-pwa` (generateSW)
 - **Language/Tooling**: TypeScript 7, Oxlint, Oxfmt, Node 26
 
-The move from Vue, TanStack DB, Supabase and Netlify is in progress; see
-`docs/plans/2026-11-22-supabase-to-coolify-sqlite-migration.md`.
-
 ## Guidelines
 
 - [Solid Conventions](.agents/solid-conventions.md)
@@ -59,9 +56,14 @@ For every diff or PR and before marking work ready, use the project’s
 Keep reviews read-only; never mutate the author’s checkout to test a finding.
 Assign one role per independent reviewer; if alone, do two separate passes.
 
-- **Correctness:** For sync changes, verify an offline addition reaches the
-  server exactly once after reconnect and retry. Check migrations against
-  saved data and stale tabs against updates while typing.
+- **Correctness:** For sync changes, verify an offline addition survives a
+  reload and applies once on the server after reconnect and retry, even
+  if the first response is lost.
+  A replay must not undo a later edit. Keep accepted changes visible until
+  a refresh begun after acceptance confirms them. Report permanent refusals
+  without blocking later edits. For migrations and MCP retries, see
+  [Database](.agents/database.md); for auth and app updates while typing,
+  see [Architecture](.agents/architecture.md).
 - **Simplicity:** Check the platform and installed APIs listed above
   before accepting custom sync or coordination code. Block implementation-coupled
   tests and missing or unsupported “Simplicity exceptions”. Before a PR exists,
@@ -81,7 +83,7 @@ embeds the Solid primer. Use the installed primer mapped below and
 
 - Pass values as props and read them in JSX or tracked computations. Keep
   effects split into `createEffect(compute, apply)`. Update Solid stores through
-  a draft callback. Todo writes still go through `useTodos()`.
+  a draft callback. Browser todo writes go through `useTodos()`.
 - `vp check` runs the Solid v2 preset through Oxlint. `vp run test --project dom`
   fails on Solid diagnostics during component tests. Look up the reported
   code in the repair guide below and fix its cause.

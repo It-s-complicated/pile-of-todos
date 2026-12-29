@@ -8,7 +8,8 @@ src/
 ├── lib/             - Browser and shared code (server functions in todos-api.ts)
 ├── server/          - Server-only code (import 'server-only')
 │   ├── db/          - Drizzle schema and SQLite client
-│   ├── auth.ts      - Sessions, OAuth state, sign-in mode, the GitHub check
+│   ├── auth.ts      - Pocket ID sign-in and browser sessions
+│   ├── mcp-auth.ts  - MCP bearer tokens, scopes and CORS
 │   ├── session.ts   - requireSession() and the request event for server functions
 │   ├── events.ts    - Change event bus and the /api/events stream
 │   └── todos.ts     - Applies mutation intents exactly once
@@ -27,19 +28,28 @@ env.ts               - Typed environment variables (virtual:solid-env/server)
 
 ## Server boundary
 
-- Code under `src/server/` starts with `import 'server-only'`; importing it
-  from browser code fails the build. The browser reaches it only through
-  `'use server'` functions.
-- Server functions are same-origin POSTs to `/_server`. Validate every
-  argument on the server (Valibot) as if it came from anywhere.
+- Keep server code out of the browser bundle with `import 'server-only'`.
+  Expose it through server functions or API routes.
+- Server functions use same-origin requests to `/_server`: GET for
+  `fetchTodos` and `getMe`, POST for writes. Validate arguments on the
+  server with Valibot.
 
 ## Authentication
 
-- One allowed GitHub account (`ALLOWED_GITHUB_USER_ID`); without a GitHub app
-  (`vp dev`, or `DEV_SIGN_IN=true`) **Sign in** signs in at once.
+- Pocket ID (OIDC) admits one browser account (`ALLOWED_OIDC_SUB`). Without
+  a provider, local runs use instant sign-in (`vp dev`, or `DEV_SIGN_IN=true`
+  for a local production build only).
 - `src/middleware.ts` puts the session on `event.locals.session`. Server
   functions that touch todos call `requireSession()`, which throws a 401
   `Response`; the browser checks for it with `isUnauthorized()`.
+- When changing session handling, verify an initial identity lookup failure
+  without a cache recovers on reconnect. A 401 from a todo server function
+  must stop sync retries and live reconnects, keeping queued edits for the
+  next sign-in.
+- `/api/mcp` never accepts a browser session as authorization. For auth or
+  CORS changes, check scoped bearer access in OAuth mode, rejection of foreign
+  browser origins in token-free dev mode, and fail-closed behavior when
+  production lacks MCP configuration.
 - Never make a server route the browser navigates to: the production server
   answers navigations with the app shell. The OAuth callback is a client
   page that calls a server function.
@@ -70,7 +80,13 @@ env.ts               - Typed environment variables (virtual:solid-env/server)
 - `src/client-setup.ts` registers `/sw.js` (no `workbox-window`).
 - The service worker is regenerated after the shell prerender
   (`serviceWorkerAfterShell` in `vite.config.ts`) so `index.html` is
-  precached. Check `dist/client/sw.js` lists `index.html` after build changes.
+  precached. After build changes, check the generated `dist/client/sw.js`
+  precaches the shell and takes control of open tabs without waiting for
+  them to close.
+- A background takeover waits to reload until focus leaves text fields or
+  the app is hidden. In contrast, an unknown server function means the tab
+  cannot sync: stop sending old calls, keep edits queued and load the new
+  build even while typing. Verify the new build sends the queued edits.
 
 ## Testing
 
