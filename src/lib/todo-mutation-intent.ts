@@ -41,7 +41,7 @@ const mutationValues = v.pipe(
   ),
 )
 
-/** The intent the browser queues and the server applies, unchanged from the Supabase RPC. */
+/** The server validates both queued browser edits and MCP writes against this schema. */
 export const todoMutationIntentSchema = v.object({
   client: v.object({
     deviceId: v.nullable(v.string()),

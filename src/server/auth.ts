@@ -33,8 +33,8 @@ export type OidcConfig = {
 /**
  * How people sign in: through the OpenID Connect provider (Pocket ID) when
  * it is configured, otherwise at once ("dev"), which only `vp dev` and
- * `DEV_SIGN_IN=true` allow. Throws when neither applies, so a misconfigured
- * production server fails at boot instead of letting anyone in.
+ * `DEV_SIGN_IN=true` allow. Middleware checks this on the first request
+ * for a server function or browser API, including the health check.
  */
 export function getSignInMode(
   variables: Partial<typeof env> = env,

@@ -28,7 +28,7 @@ import {
 import { getDatabase, type Database } from './db/client'
 import { emitTodosChanged } from './events'
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from './mcp-auth'
-import { applyTodoMutation, listTodos, TodoMutationError } from './todos'
+import { applyTodoMutation, getTodoById, listTodos, TodoMutationError } from './todos'
 
 const LANE_VALUES = [
   'backlog',
@@ -352,7 +352,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
       if (denied) return errorResult(denied)
 
       const currentWeek = resolveCurrentWeek()
-      const todo = listTodos(resolveDb()).find((item) => item.id === id)
+      const todo = getTodoById(resolveDb(), id)
       if (!todo) {
         return errorResult(`Todo ${id} was not found.`)
       }
@@ -414,7 +414,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
         notifyMutated()
 
         const currentWeek = resolveCurrentWeek()
-        const created = listTodos(db).find((item) => item.id === accepted.todoId)
+        const created = getTodoById(db, accepted.todoId)
         return jsonTextResult({
           currentWeek: weekKey(currentWeek),
           todo: created ? serializeTodo(created, currentWeek) : { id: accepted.todoId },
@@ -484,7 +484,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
         notifyMutated()
 
         const currentWeek = resolveCurrentWeek()
-        const updated = listTodos(db).find((item) => item.id === args.id)
+        const updated = getTodoById(db, args.id)
         return jsonTextResult({
           currentWeek: weekKey(currentWeek),
           todo: updated ? serializeTodo(updated, currentWeek) : { id: args.id },
@@ -533,7 +533,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
         notifyMutated()
 
         const currentWeek = resolveCurrentWeek()
-        const deleted = listTodos(db).find((item) => item.id === id)
+        const deleted = getTodoById(db, id)
         return jsonTextResult({
           currentWeek: weekKey(currentWeek),
           todo: deleted ? serializeTodo(deleted, currentWeek) : { id },
@@ -581,7 +581,7 @@ export function createTodosMcpServer(deps: TodoMcpDependencies = {}): McpServer 
         notifyMutated()
 
         const currentWeek = resolveCurrentWeek()
-        const restored = listTodos(db).find((item) => item.id === id)
+        const restored = getTodoById(db, id)
         return jsonTextResult({
           currentWeek: weekKey(currentWeek),
           todo: restored ? serializeTodo(restored, currentWeek) : { id },

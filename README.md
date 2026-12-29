@@ -10,7 +10,7 @@ For historical context, see the [migration plan](docs/plans/2026-11-22-supabase-
 - Capture tasks into a backlog or assign them to upcoming weeks (ISO weeks with their year, so planning runs across New Year).
 - On launchers that support PWA shortcuts, long-press the installed app icon and choose **Add task** to open the current-week view with the task composer focused. Creating tasks still requires a signed-in session.
 - Receive shared text and links through Android's share sheet when installed with a supporting browser, such as Chrome. Review and edit the shared draft, then add it to the backlog or select a week.
-- Navigate focused list views: Backlog, Current Week, Future, Unfinished, Finished, and Archived.
+- Navigate focused list views: Backlog, Current, Future, Unfinished, Completed, and Archived.
 - Keep working offline with queued mutations that sync later.
 - Live updates across tabs and devices: a change shows up everywhere else within a moment.
 
@@ -48,11 +48,14 @@ To run the production build:
 
 ```sh
 vp build
-DEV_SIGN_IN=true node dist/server/node.js   # http://localhost:3000, PORT to change
+HOST=127.0.0.1 DEV_SIGN_IN=true node dist/server/node.js   # http://127.0.0.1:3000
 ```
 
-Without OIDC configuration the production build refuses sign-in and its
-browser API answers 500; `DEV_SIGN_IN=true` allows the local sign-in there too.
+Without OIDC configuration, the production build can serve the shell but
+browser API requests and the health check return 500. For local testing,
+`DEV_SIGN_IN=true` enables instant sign-in and allows token-free MCP access
+when neither `MCP_RESOURCE_URI` nor `MCP_OAUTH_ISSUER` is set. Keep this
+server bound to the loopback interface.
 
 ## Sign-in
 
@@ -75,8 +78,11 @@ your user, or the `sub` of any ID token it issues).
 
 ## Environment variables
 
-All optional locally. Declared and validated in `env.ts`; `.env.local`
-works too.
+All settings are optional locally. `vp dev` reads `.env.local`. For `pnpm start`,
+set variables in the process environment. To load the file explicitly,
+run `node --env-file=.env.local dist/server/node.js` instead.
+The Node server reads `HOST` and `PORT` directly.
+`env.ts` validates the application settings.
 
 | Variable             | Default         | Purpose                                                                                                                                       |
 | -------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -87,6 +93,20 @@ works too.
 | `OIDC_CLIENT_SECRET` |                 | The app's client secret in Pocket ID.                                                                                                         |
 | `ALLOWED_OIDC_SUB`   |                 | The `sub` (Pocket ID user ID) of the one account allowed in.                                                                                  |
 | `DEV_SIGN_IN`        | `false`         | `true` lets the production build sign in without the provider, like `vp dev`. For local runs only; never on a reachable server.               |
+
+### MCP access
+
+The tools in `src/server/mcp.ts` share the browser's todo database.
+`src/server/mcp-auth.ts` checks access independently of browser sessions.
+In production with `DEV_SIGN_IN` off, `POST /api/mcp` returns 503 until both
+the resource URI and an issuer are configured.
+
+- Set `MCP_RESOURCE_URI` to the public endpoint URL (for example, `https://todos.example.org/api/mcp`). It must match the token audience.
+- Set `MCP_OAUTH_ISSUER` to override the default issuer, `OIDC_ISSUER`. Omit trailing slashes from the issuer and resource URI.
+- To restrict access to specific token subjects, set `MCP_OAUTH_ALLOWED_SUBS` to a comma-separated list. The browser's `ALLOWED_OIDC_SUB` applies only to browser sign-in.
+
+For safe `create_todo` retries after a lost response, supply an `idempotencyKey`
+on the first call and reuse it with the same client ID on every retry.
 
 ## Scripts
 

@@ -285,13 +285,14 @@ export function createTodoStore(options: TodoStoreOptions) {
         } else {
           // The server will never accept this change; keeping it would block
           // every change queued after it.
-          queue.remove(PARTITION, next.mutation.mutationId)
+          queue.remove(PARTITION, [next.mutation.mutationId])
           lastError = { kind: 'rejected', message: `A change was not saved: ${result.message}` }
         }
 
         emit()
       }
 
+      // Only remove IDs already accepted when this refresh starts.
       const accepted = queue
         .list(PARTITION)
         .filter((entry) => entry.state === 'accepted')
@@ -305,9 +306,7 @@ export function createTodoStore(options: TodoStoreOptions) {
           return
         }
 
-        for (const mutationId of accepted) {
-          queue.remove(PARTITION, mutationId)
-        }
+        queue.remove(PARTITION, accepted)
       }
 
       clearRetryableError()
@@ -482,5 +481,3 @@ export function createTodoStore(options: TodoStoreOptions) {
     },
   }
 }
-
-export type TodoStore = ReturnType<typeof createTodoStore>
