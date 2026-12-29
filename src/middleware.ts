@@ -30,14 +30,10 @@ const mcpDiscovery: StartMiddleware = (event, next) => {
 /**
  * Looks up the session cookie for every request and puts it on
  * `event.locals.session` for server functions and API routes. A session that
- * was extended gets its cookie resent with the new expiry. `/api/mcp` uses
- * OAuth Bearer tokens exclusively and never honors browser cookies.
+ * was extended gets its cookie resent with the new expiry. `/api/mcp`
+ * handles its own authentication and never honors browser cookies.
  */
 const session: StartMiddleware = async (event, next) => {
-  // A production server without sign-in configuration answers server
-  // functions and API routes (the health check too) with a 500 and logs why,
-  // instead of letting anyone in. Not for the page: `vp build` prerenders
-  // the shell through this chain, without production secrets.
   const { pathname } = new URL(event.request.url)
   if (pathname === '/api/mcp') {
     event.locals.session = null
@@ -45,6 +41,9 @@ const session: StartMiddleware = async (event, next) => {
     return next()
   }
 
+  // Missing production sign-in configuration fails browser API requests
+  // (including health) and server functions with 500. The shell can still
+  // prerender without secrets, and MCP checks its own configuration.
   if (!signInChecked && (pathname.startsWith('/api/') || pathname.startsWith('/_server'))) {
     getSignInMode()
     signInChecked = true

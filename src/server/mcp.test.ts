@@ -111,17 +111,11 @@ describe('Pile of Todos MCP server', () => {
   it('creates, lists by lane/week/query, updates, soft-deletes, and restores todos while emitting SSE changes', async () => {
     const rwAuth = makeAuth([MCP_READ_SCOPE, MCP_WRITE_SCOPE], 'omb-client')
 
-    const createdBacklog = await rpcCall(
-      handler,
-      {
-        method: 'tools/call',
-        params: {
-          name: 'create_todo',
-          arguments: { label: 'Buy milk', idempotencyKey: 'req-1' },
-        },
-      },
-      rwAuth,
-    )
+    const createMilk = {
+      method: 'tools/call',
+      params: { name: 'create_todo', arguments: { label: 'Buy milk', idempotencyKey: 'req-1' } },
+    }
+    const createdBacklog = await rpcCall(handler, createMilk, rwAuth)
     const backlogTodo = parseToolJson(createdBacklog.parsed).todo as {
       id: string
       week: string | null
@@ -131,19 +125,20 @@ describe('Pile of Todos MCP server', () => {
     expect(backlogTodo.schedule).toBe('backlog')
     expect(onMutated).toHaveBeenCalledTimes(1)
 
-    // Retrying with the same idempotencyKey returns the original todo without duplicating it.
-    const retried = await rpcCall(
+    // A create retry must return the same todo with any later edits intact.
+    await rpcCall(
       handler,
       {
         method: 'tools/call',
-        params: {
-          name: 'create_todo',
-          arguments: { label: 'Buy milk', idempotencyKey: 'req-1' },
-        },
+        params: { name: 'update_todo', arguments: { id: backlogTodo.id, label: 'Buy oat milk' } },
       },
       rwAuth,
     )
-    expect((parseToolJson(retried.parsed).todo as { id: string }).id).toBe(backlogTodo.id)
+    const retried = await rpcCall(handler, createMilk, rwAuth)
+    expect(parseToolJson(retried.parsed).todo).toMatchObject({
+      id: backlogTodo.id,
+      label: 'Buy oat milk',
+    })
     expect(listTodos(db)).toHaveLength(1)
     expect(listTodos(db)[0]?.deviceId).toBe('mcp:omb-client')
 
@@ -205,7 +200,7 @@ describe('Pile of Todos MCP server', () => {
     expect(updated.archived).toBe(true)
 
     // Soft-delete and verify hidden by default, visible with includeDeleted, then restored.
-    await rpcCall(
+    const deleted = await rpcCall(
       handler,
       {
         method: 'tools/call',
@@ -213,6 +208,13 @@ describe('Pile of Todos MCP server', () => {
       },
       rwAuth,
     )
+    const fetched = await rpcCall(
+      handler,
+      { method: 'tools/call', params: { name: 'get_todo', arguments: { id: currentTodo.id } } },
+      rwAuth,
+    )
+    expect(parseToolJson(deleted.parsed).todo).toMatchObject({ id: currentTodo.id, deleted: true })
+    expect(parseToolJson(fetched.parsed).todo).toEqual(parseToolJson(deleted.parsed).todo)
     const activeAfterDelete = parseToolJson(
       (
         await rpcCall(

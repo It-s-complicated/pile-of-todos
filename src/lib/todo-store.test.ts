@@ -256,23 +256,42 @@ describe('createTodoStore', () => {
     expect(store.getState().lastError).toBeNull()
   })
 
-  it('resends a change whose response was lost, and the server applies it once', async () => {
-    const { network, retries, sent, store, db } = harness
-    network.loseNextResponse = true
+  it('replays offline edits after reload and a lost response without undoing a later edit', async () => {
+    const { network, storage, store, db } = harness
+    network.online = false
+    const id = store.createTodo('Offline', null)
+    store.updateTodo(id, { done: true })
 
-    const id = store.createTodo('Lost response', null)
+    const reloaded = createHarness(storage, db)
+    reloaded.network.online = false
+    reloaded.network.reachable = false
+    await reloaded.store.start()
+    expect(reloaded.store.getState().todos).toMatchObject([{ id, label: 'Offline', done: true }])
+    expect(listTodos(db)).toEqual([])
+
+    reloaded.network.online = true
+    reloaded.network.reachable = true
+    reloaded.network.loseNextResponse = true
+    reloaded.store.handleOnline()
     await settle()
-    expect(store.getState().lastError?.kind).toBe('retryable')
+    expect(reloaded.store.getState().lastError?.kind).toBe('retryable')
+    expect(reloaded.store.getState().todos[0]?.done).toBe(true)
+    expect(listTodos(db)).toMatchObject([{ id, done: false }])
 
-    retries.shift()!.run()
+    applyTodoMutation(db, {
+      client: { deviceId: 'another-device' },
+      kind: 'update',
+      mutationId: 'rename',
+      todoId: id,
+      values: { label: 'Renamed', updatedAt: Date.now() },
+    })
+    reloaded.retries.shift()!.run()
     await settle()
 
-    expect(sent.map((intent) => intent.mutationId)).toEqual([
-      sent[0]!.mutationId,
-      sent[0]!.mutationId,
-    ])
-    expect(listTodos(db).map((todo) => todo.id)).toEqual([id])
-    expect(store.getState().pending).toEqual([])
+    expect(reloaded.sent[1]?.mutationId).toBe(reloaded.sent[0]!.mutationId)
+    expect(listTodos(db)).toMatchObject([{ id, label: 'Renamed', done: true }])
+    expect(reloaded.store.getState().todos).toMatchObject([{ id, label: 'Renamed', done: true }])
+    expect(reloaded.store.getState().pending).toEqual([])
   })
 
   it('keeps an accepted change overlaid until a refresh succeeds, without resending it', async () => {

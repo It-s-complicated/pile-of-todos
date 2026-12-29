@@ -38,6 +38,12 @@ export function listTodos(db: Database): Todo[] {
     .map((row) => ({ ...row, userId: null }))
 }
 
+/** Single-todo MCP responses include soft-deleted rows too. */
+export function getTodoById(db: Database, id: string): Todo | undefined {
+  const row = db.select().from(todos).where(eq(todos.id, id)).get()
+  return row && { ...row, userId: null }
+}
+
 function parseIntent(input: unknown): ParsedTodoMutationIntent {
   const result = v.safeParse(todoMutationIntentSchema, input)
 
@@ -106,7 +112,7 @@ function applyParsedIntent(db: Database | Transaction, intent: ParsedTodoMutatio
 }
 
 /**
- * Applies one queued browser mutation exactly once. The mutation ID is
+ * Applies a browser or MCP mutation exactly once. The mutation ID is
  * recorded in the same transaction as the change, so a retry after a lost
  * response returns the original result instead of applying twice.
  */

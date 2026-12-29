@@ -2,10 +2,8 @@ import * as v from 'valibot'
 
 const optionalText = v.optional(v.pipe(v.string(), v.trim(), v.nonEmpty()))
 
-// Typed environment variables, validated when the server boots
-// (`virtual:solid-env/server`). All optional: locally the app runs without
-// any. The production server refuses to start without the OIDC ones
-// (getSignInMode in src/server/auth.ts).
+// All settings are optional for local development. Middleware checks browser
+// sign-in configuration on request so the shell can build without secrets.
 export default {
   server: {
     DATABASE_PATH: optionalText,

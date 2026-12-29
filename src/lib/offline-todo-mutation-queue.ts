@@ -3,7 +3,6 @@ import * as v from 'valibot'
 import { todoSchema, type Todo } from '@/db/collections'
 
 const STORAGE_KEY = 'ai-todo-app-offline-todo-mutations'
-const SIGNED_OUT_QUEUE_PARTITION = 'signed-out'
 
 export type TodoMutationQueueState = 'accepted' | 'queued'
 
@@ -189,10 +188,6 @@ function sortEntries(entries: QueuedTodoMutationEntry[]) {
   })
 }
 
-function normalizeEntry(entry: QueuedTodoMutationEntry): QueuedTodoMutationEntry {
-  return JSON.parse(JSON.stringify(entry)) as QueuedTodoMutationEntry
-}
-
 function isSameEntry(
   left: Pick<QueuedTodoMutationEntry, 'partitionKey' | 'mutation'>,
   right: Pick<QueuedTodoMutationEntry, 'partitionKey' | 'mutation'>,
@@ -203,42 +198,35 @@ function isSameEntry(
   )
 }
 
-export function getOfflineTodoMutationPartitionKey(userId: string | null) {
-  return userId ? `user:${userId}` : SIGNED_OUT_QUEUE_PARTITION
-}
-
 export type OfflineTodoMutationQueue = ReturnType<typeof createOfflineTodoMutationQueue>
 
 export function createOfflineTodoMutationQueue(options: OfflineTodoMutationQueueOptions = {}) {
   const storage = options.storage === undefined ? getBrowserStorage() : options.storage
 
   function readAll() {
-    return sortEntries(parseStoredEntries(storage?.getItem(STORAGE_KEY) ?? null))
+    return parseStoredEntries(storage?.getItem(STORAGE_KEY) ?? null)
   }
 
   function writeAll(entries: QueuedTodoMutationEntry[]) {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(sortEntries(entries).map(normalizeEntry)))
+    storage?.setItem(STORAGE_KEY, JSON.stringify(sortEntries(entries)))
   }
 
   return {
-    clear(partitionKey: string) {
-      writeAll(readAll().filter((entry) => entry.partitionKey !== partitionKey))
-    },
     list(partitionKey: string) {
-      return readAll().filter((entry) => entry.partitionKey === partitionKey)
+      return sortEntries(readAll().filter((entry) => entry.partitionKey === partitionKey))
     },
-    remove(partitionKey: string, mutationId: string) {
+    remove(partitionKey: string, mutationIds: readonly string[]) {
+      const ids = new Set(mutationIds)
       writeAll(
         readAll().filter(
-          (entry) =>
-            !(entry.partitionKey === partitionKey && entry.mutation.mutationId === mutationId),
+          (entry) => entry.partitionKey !== partitionKey || !ids.has(entry.mutation.mutationId),
         ),
       )
     },
     save(entry: QueuedTodoMutationEntry) {
       const nextEntries = readAll().filter((candidate) => !isSameEntry(candidate, entry))
 
-      nextEntries.push(normalizeEntry(entry))
+      nextEntries.push(entry)
       writeAll(nextEntries)
     },
   }

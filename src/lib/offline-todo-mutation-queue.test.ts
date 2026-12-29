@@ -2,10 +2,7 @@ import { assert, test } from 'vite-plus/test'
 
 import type { Todo } from '@/db/collections'
 
-import {
-  createOfflineTodoMutationQueue,
-  getOfflineTodoMutationPartitionKey,
-} from './offline-todo-mutation-queue.ts'
+import { createOfflineTodoMutationQueue } from './offline-todo-mutation-queue.ts'
 import { createMemoryStorage } from '@/test/memory-storage'
 
 const queuedTodo: Todo = {
@@ -22,67 +19,42 @@ const queuedTodo: Todo = {
   deletedAt: null,
 }
 
-test('getOfflineTodoMutationPartitionKey scopes queued mutations by user id', () => {
-  assert.equal(getOfflineTodoMutationPartitionKey('user-a'), 'user:user-a')
-  assert.equal(getOfflineTodoMutationPartitionKey(null), 'signed-out')
-})
-
-test('createOfflineTodoMutationQueue persists queued mutations per partition', () => {
+test('removing mutations only affects matching IDs in the selected partition', () => {
   const queue = createOfflineTodoMutationQueue({ storage: createMemoryStorage() })
 
-  queue.save({
-    acceptedAt: null,
-    partitionKey: getOfflineTodoMutationPartitionKey('user-a'),
-    mutation: {
-      kind: 'create',
-      mutationId: 'mutation-a',
-      optimisticTodo: queuedTodo,
-      todoId: queuedTodo.id,
-      values: {
-        archived: false,
-        createdAt: 10,
-        deletedAt: null,
-        done: false,
-        label: queuedTodo.label,
-        updatedAt: 10,
-        weekNumber: 12,
-        weekYear: 2026,
+  function save(partitionKey: string, mutationId: string) {
+    queue.save({
+      acceptedAt: null,
+      partitionKey,
+      mutation: {
+        kind: 'update',
+        mutationId,
+        optimisticTodo: queuedTodo,
+        todoId: queuedTodo.id,
+        updates: { label: queuedTodo.label, updatedAt: 10 },
       },
-    },
-    queuedAt: 10,
-    state: 'queued',
-    updatedAt: 10,
-  })
-  queue.save({
-    acceptedAt: 25,
-    partitionKey: getOfflineTodoMutationPartitionKey('user-b'),
-    mutation: {
-      kind: 'update',
-      mutationId: 'mutation-b',
-      optimisticTodo: {
-        ...queuedTodo,
-        id: '22222222-2222-4222-8222-222222222222',
-        userId: 'user-b',
-      },
-      todoId: '22222222-2222-4222-8222-222222222222',
-      updates: {
-        done: true,
-        updatedAt: 25,
-      },
-    },
-    queuedAt: 20,
-    state: 'accepted',
-    updatedAt: 25,
-  })
+      queuedAt: 10,
+      state: 'queued',
+      updatedAt: 10,
+    })
+  }
 
-  assert.equal(queue.list(getOfflineTodoMutationPartitionKey('user-a')).length, 1)
-  assert.equal(queue.list(getOfflineTodoMutationPartitionKey('user-b')).length, 1)
-  assert.equal(queue.list(getOfflineTodoMutationPartitionKey(null)).length, 0)
+  save('local', 'mutation-a')
+  save('local', 'mutation-b')
+  save('local', 'mutation-c')
+  save('other', 'mutation-a')
+  queue.remove('local', ['mutation-a', 'mutation-b'])
+
+  assert.deepEqual(
+    queue.list('local').map((item) => item.mutation.mutationId),
+    ['mutation-c'],
+  )
+  assert.equal(queue.list('other')[0]?.mutation.mutationId, 'mutation-a')
 })
 
 test('createOfflineTodoMutationQueue replaces an existing queued mutation with the same mutation id', () => {
   const queue = createOfflineTodoMutationQueue({ storage: createMemoryStorage() })
-  const partitionKey = getOfflineTodoMutationPartitionKey('user-a')
+  const partitionKey = 'local'
 
   queue.save({
     acceptedAt: null,
