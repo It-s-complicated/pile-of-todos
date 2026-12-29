@@ -3,13 +3,7 @@
 A weekly planning todo app for one person: SolidJS 2 in the browser, a small
 Node server with SQLite, installable as a PWA.
 
-> **Status:** this branch is moving the app off Vue, TanStack DB, Supabase and
-> Netlify onto SolidJS 2 and SQLite, hosted on Coolify. The plan and the
-> remaining phases are in
-> [`docs/plans/2026-11-22-supabase-to-coolify-sqlite-migration.md`](docs/plans/2026-11-22-supabase-to-coolify-sqlite-migration.md).
-> Phases 1 to 5 are done: the server, SQLite, the offline queue with
-> optimistic updates, the full UI, live updates and sign-in. Deployment
-> on Coolify comes next.
+For historical context, see the [migration plan](docs/plans/2026-11-22-supabase-to-coolify-sqlite-migration.md).
 
 ## What it does
 
@@ -58,7 +52,7 @@ DEV_SIGN_IN=true node dist/server/node.js   # http://localhost:3000, PORT to cha
 ```
 
 Without OIDC configuration the production build refuses sign-in and its
-API answers 500; `DEV_SIGN_IN=true` allows the local sign-in there too.
+browser API answers 500; `DEV_SIGN_IN=true` allows the local sign-in there too.
 
 ## Sign-in
 
@@ -101,17 +95,17 @@ works too.
 - `vp test`: unit and component tests (Vitest). `.test.ts` files run in Node, `.test.tsx` files in happy-dom.
 - `vp build`: client bundle, prerendered shell, service worker and Node server in `dist/`.
 - `pnpm start`: run `dist/server/node.js`.
-- `pnpm migrate:generate`: generate a migration in `drizzle/` after changing `src/server/db/schema.ts`. Review the SQL and commit it; the server applies pending migrations on start, after copying the database to `data/backups/`.
+- `pnpm migrate:generate`: generate a migration in `drizzle/` after changing `src/server/db/schema.ts`. Review the SQL and commit it; on first database access the server backs up an existing database before applying pending migrations.
 - `pnpm db:studio`: browse the local database.
 
 ## How it fits together
 
-- `src/routes/`: file routes. `.tsx` files are pages rendered in the browser (one per lane; `/` and unknown paths go to `/current`); `.ts` files under `api/` are HTTP handlers (`/api/health`).
+- `src/routes/`: file routes. `.tsx` files are pages rendered in the browser (one per lane; `/` and unknown paths go to `/current`); `.ts` files under `api/` are HTTP handlers (`/api/health`, `/api/events`, `/api/mcp`).
 - `src/components/`: the UI. `AppShell` holds the header, lane title, sync error and the composer (`NewTodoForm`) around the routed lane (`TodoLane` → `TodoList` → `TodoItem`).
 - `src/lib/views.ts`: the six lanes in one table: path, label, titles, empty state and filter.
 - `src/lib/todo-store.ts`: the browser's todo data. Changes show at once, wait in a localStorage queue, are sent in order with retries, and stay overlaid until the server's list confirms them. The last list is cached so the app opens offline. `src/lib/todos.ts` exposes it to components as Solid signals (`useTodos()`).
-- `src/lib/todos-api.ts`: server functions (`'use server'`): `fetchTodos` (a `GET`) and `sendTodoMutation`. Both need a session.
-- Sign-in: `src/lib/auth-api.ts` (server functions `getMe`, `startSignIn`, `completeSignIn`, `signOut`), `src/server/auth.ts` (sessions, OAuth state with PKCE and nonce, provider discovery and the ID token check), `src/middleware.ts` (finds the session for each request), `src/routes/auth/callback.tsx` (where Pocket ID returns to) and `src/lib/auth.ts` (the browser's sign-in state, cached for offline starts).
+- `src/lib/todos-api.ts`: server functions (`'use server'`): `fetchTodos` (a `GET`) and `saveTodoMutation`. Both need a session.
+- Sign-in: `src/lib/auth-api.ts` (server functions `getMe`, `startSignIn`, `completeSignIn`, `signOut`), `src/server/auth.ts` (sessions, OAuth state with PKCE and nonce, provider discovery and the ID token check), `src/middleware.ts` (looks up browser sessions), `src/routes/auth/callback.tsx` (where Pocket ID returns to) and `src/lib/auth.ts` (the browser's sign-in state, cached for offline starts).
 - Live updates: `GET /api/events` (`src/server/events.ts`) tells every open tab when a todo changed; `src/lib/live-updates.ts` refetches.
 - `src/server/`: server-only code. `todos.ts` applies mutation intents exactly once (the mutation ID is recorded in the same transaction); `db/` holds the Drizzle schema and the SQLite client.
 - `src/lib/`: also the queue storage, the overlay merge, the sync status, the mutation intent schema, and share-target parsing.

@@ -15,16 +15,25 @@
 
 - Change `src/server/db/schema.ts`, run `pnpm migrate:generate`, review the
   SQL in `drizzle/`, commit it. Never use `drizzle-kit push`.
-- The server applies pending migrations when it opens the database, after
-  copying the file to `data/backups/pre-migration-*.db` with `VACUUM INTO`.
-- Keep migrations additive where possible: the previous image must still run
-  against the migrated database if a deploy is rolled back.
+- Both the server and CSV importer use `openAndMigrate` in
+  `src/server/db/migrate.ts`. Before migrating an existing database it
+  uses `VACUUM INTO` to save a consistent copy under `backups/` beside it.
+- For schema or database-opening changes, verify each migration entry point
+  with a populated previous database. Open the backup to check the original
+  data. Confirm todos and replay records survive the upgrade.
+- Prefer additive migrations so the previous image still works. Document
+  intentional data loss and when rollback requires restoring the backup.
 
 ## Writes
 
-- Every write is a mutation intent (`src/lib/todo-mutation-intent.ts`):
-  `create`, `update` or `delete` with a client-generated `mutationId`.
+- Browser and MCP todo writes use mutation intents (`src/lib/todo-mutation-intent.ts`):
+  `create`, `update` or `delete` with a `mutationId`. Use random UUIDs for new
+  todo IDs and browser mutation IDs.
 - `applyTodoMutation` records the `mutationId` in `applied_mutations` in the
-  same transaction as the change, so a retried intent applies once.
+  same transaction as the change. A replay may notify tabs again but must
+  not apply the change twice.
+- When changing `create_todo` or its instructions, check what happens if
+  the first response is lost. Safe retries require the same client ID and
+  `idempotencyKey` from the first call onward. Adding the optional key only
+  on retry can create a duplicate.
 - Deletes are soft (`deleted_at`). Always set `updatedAt` on modifications.
-- Use `crypto.randomUUID()` for todo and mutation IDs.

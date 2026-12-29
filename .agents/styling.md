@@ -11,9 +11,11 @@
 
 ## Validation
 
-- Todo labels: 1 to 500 characters after trimming, any text (links and
+- Browser todo labels: 1 to 500 characters after trimming, any text (links and
   Unicode included). The server enforces this in
   `src/lib/todo-mutation-intent.ts`; forms mirror it with `maxlength` and `todoLabelSchema`.
+- MCP limits supplied labels to 250 characters. Updates that omit the label
+  must still work on existing longer todos.
 
 ## Fonts
 
