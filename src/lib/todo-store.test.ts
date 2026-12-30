@@ -521,4 +521,24 @@ describe('createTodoStore', () => {
     expect(store.getState().pending).toEqual([])
     expect(store.getState().todos).toMatchObject([{ id, label: 'Newer edit', done: true }])
   })
+
+  it('clears stale pending state on flush after another tab drains shared storage', async () => {
+    const { network, storage, db, store } = harness
+    network.online = false
+    store.createTodo('Queued offline', null)
+    expect(store.getState().pending).toHaveLength(1)
+
+    const otherTab = createHarness(storage, db)
+    await otherTab.store.start()
+    await settle()
+
+    network.online = true
+    await store.flush()
+
+    expect(store.getState().pending).toEqual([])
+    expect(getSyncSummary(store.getState(), true)).toMatchObject({
+      pendingCount: 0,
+      canRetry: false,
+    })
+  })
 })

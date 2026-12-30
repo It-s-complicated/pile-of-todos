@@ -270,7 +270,7 @@ export function createTodoStore(options: TodoStoreOptions) {
     }
 
     if (pending.length === 0) {
-      if (clearRetryableError()) emit()
+      if (clearRetryableError() || state.pending.length > 0) emit()
       return
     }
 
