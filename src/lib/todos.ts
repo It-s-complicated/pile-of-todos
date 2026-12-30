@@ -20,10 +20,17 @@ function createTodos() {
     queue: createOfflineTodoMutationQueue(),
     sendMutation: saveTodoMutation,
   })
-  const [state, setState] = createSignal(store.getState())
+  const initial = store.getState()
+  const [state, setState] = createSignal(initial)
+  const [todos, setTodos] = createSignal(initial.todos)
+  const [isLoaded, setLoaded] = createSignal(initial.confirmedSource !== 'none')
   const [isOnline, setOnline] = createSignal(navigator.onLine)
 
-  store.subscribe((next) => setState(next))
+  store.subscribe((next) => {
+    setState(next)
+    setTodos(next.todos)
+    setLoaded(next.confirmedSource !== 'none')
+  })
   let started = false
   let live: ReturnType<typeof connectLiveUpdates> | null = null
 
@@ -71,9 +78,9 @@ function createTodos() {
 
   return {
     /** Todos with pending changes applied, including deleted and archived ones. */
-    todos: () => state().todos,
+    todos,
     /** False until a list has been loaded from the server or this device's cache. */
-    isLoaded: () => state().confirmedSource !== 'none',
+    isLoaded,
     isOnline,
     sync: () => getSyncSummary(state(), isOnline()),
     createTodo: store.createTodo,

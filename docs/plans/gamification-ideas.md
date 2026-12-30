@@ -33,7 +33,7 @@ Weekly summaries should be derived from this event history. A separate `weekly_s
 
 Storing only weekly summaries without the underlying events would be fragile. It would be hard to correct summaries when a todo is edited, reopened, moved multiple times, deleted, or synced late from another device.
 
-The existing `todo_mutation_ledger` is not enough for this. It records accepted mutation IDs, todo IDs, txids, and acceptance time, but it does not keep the mutation payload or old values. It is useful for idempotency and sync confirmation, not for reconstructing weekly planning history.
+The existing `applied_mutations` table is not enough for this. It records accepted mutation IDs, todo IDs, and acceptance time (`applied_at`), but it does not keep the mutation payload or old values. It is useful for idempotency and sync confirmation, not for reconstructing weekly planning history.
 
 ## Weekly Summary Idea
 
@@ -120,7 +120,7 @@ Track todos that keep moving forward. This can help the user decide whether a ta
 Do not implement this as a UI-only badge on top of the current `todos.weekNumber` field. The badge depends on temporal history, not just present todo state. Implement the data foundation first:
 
 - Use a durable week identity instead of bare week numbers, because week `4` repeats every year.
-- Add append-only todo history for schedule changes, including old week, new week, todo ID, user ID, mutation ID, txid, and occurrence time.
+- Add append-only todo history for schedule changes, including old week, new week, todo ID, mutation ID, and occurrence time.
 - Write schedule-change events in the same transaction as the todo update so offline retries and accepted mutations stay idempotent.
 - Treat badge values as derived data that can be rebuilt from events.
 - Only render awareness chips after the event/history layer exists.

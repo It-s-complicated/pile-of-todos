@@ -26,6 +26,10 @@ export function compareWeeks(a: Week, b: Week): number {
   return a.year - b.year || a.week - b.week
 }
 
+export function sameWeek(a: Week | null, b: Week | null): boolean {
+  return a === b || (a !== null && b !== null && a.year === b.year && a.week === b.week)
+}
+
 export function addWeeks(week: Week, weeks: number): Week {
   // January 4th is always in week 1.
   const january4 = new Temporal.PlainDate(week.year, 1, 4)

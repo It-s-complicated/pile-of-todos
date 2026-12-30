@@ -113,3 +113,27 @@ test('mergeTodoReadModel lets pending deletes win locally until confirmation', (
 
   assert.equal(merged[0]?.deletedAt, deletedAt)
 })
+
+test('mergeTodoReadModel reuses unchanged todo references from the previous read model', () => {
+  const secondTodo: Todo = {
+    ...confirmedTodo,
+    id: '33333333-3333-4333-8333-333333333333',
+    label: 'Unchanged todo',
+  }
+
+  const initial = mergeTodoReadModel([confirmedTodo, secondTodo], [])
+  const identical = mergeTodoReadModel([{ ...confirmedTodo }, { ...secondTodo }], [], initial)
+
+  assert.equal(identical, initial)
+
+  const partialUpdate = mergeTodoReadModel(
+    [{ ...confirmedTodo, done: true, updatedAt: 40 }, { ...secondTodo }],
+    [],
+    initial,
+  )
+
+  assert.notEqual(partialUpdate, initial)
+  assert.notEqual(partialUpdate[0], initial[0])
+  assert.equal(partialUpdate[0]?.done, true)
+  assert.equal(partialUpdate[1], initial[1])
+})

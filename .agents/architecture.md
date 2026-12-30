@@ -5,7 +5,7 @@
 ```
 src/
 ├── routes/          - File routes: pages (.tsx) and API handlers (api/*.ts)
-├── lib/             - Browser and shared code (server functions in todos-api.ts)
+├── lib/             - Browser and shared code (server functions in todos-api.ts and auth-api.ts)
 ├── server/          - Server-only code (import 'server-only')
 │   ├── db/          - Drizzle schema and SQLite client
 │   ├── auth.ts      - Pocket ID sign-in and browser sessions
@@ -53,8 +53,9 @@ env.ts               - Typed environment variables (virtual:solid-env/server)
 - Never make a server route the browser navigates to: the production server
   answers navigations with the app shell. The OAuth callback is a client
   page that calls a server function.
-- Production checks use `import.meta.env.PROD` (the built server doesn't set
-  `NODE_ENV`).
+- Production checks use `import.meta.env.PROD` (the built server bundle itself
+  doesn't set `NODE_ENV`; `railpack.json` sets `NODE_ENV=production` in the
+  container, while local `node dist/server/node.js` runs do not).
 
 ## Live updates
 
@@ -77,7 +78,8 @@ env.ts               - Typed environment variables (virtual:solid-env/server)
 
 - Manifest in `vite.config.ts`, generated as `manifest.webmanifest` and
   linked from `Document.tsx`.
-- `src/client-setup.ts` registers `/sw.js` (no `workbox-window`).
+- `src/client-setup.ts` calls `registerAppUpdates()` in `src/lib/app-update.ts`,
+  which registers `/sw.js` (no `workbox-window`).
 - The service worker is regenerated after the shell prerender
   (`serviceWorkerAfterShell` in `vite.config.ts`) so `index.html` is
   precached. After build changes, check the generated `dist/client/sw.js`

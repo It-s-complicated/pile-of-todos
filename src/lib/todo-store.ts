@@ -8,7 +8,7 @@ import type {
 } from '@/lib/offline-todo-mutation-queue'
 import type { TodoMutationIntent, TodoMutationResult } from '@/lib/todo-mutation-intent'
 import { isStaleClient } from '@/lib/stale-client'
-import { mergeTodoReadModel } from '@/lib/todo-read-model-overlay'
+import { mergeTodoReadModel, sameTodo } from '@/lib/todo-read-model-overlay'
 import { isUnauthorized } from '@/lib/unauthorized'
 import { weekFields, type Week } from '@/lib/weeks'
 
@@ -110,6 +110,39 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
+function sameTodoList(left: readonly Todo[], right: readonly Todo[]): boolean {
+  return left.length === right.length && left.every((todo, index) => sameTodo(todo, right[index]!))
+}
+
+function sameError(left: TodoStoreError | null, right: TodoStoreError | null): boolean {
+  return (
+    left === right ||
+    (left !== null && right !== null && left.kind === right.kind && left.message === right.message)
+  )
+}
+
+function samePendingList(
+  left: readonly QueuedTodoMutationEntry[],
+  right: readonly QueuedTodoMutationEntry[],
+): boolean {
+  return (
+    left === right ||
+    (left.length === right.length &&
+      left.every((entry, index) => {
+        const candidate = right[index]!
+        return (
+          entry.partitionKey === candidate.partitionKey &&
+          entry.mutation.mutationId === candidate.mutation.mutationId &&
+          entry.state === candidate.state &&
+          entry.queuedAt === candidate.queuedAt &&
+          entry.updatedAt === candidate.updatedAt &&
+          entry.acceptedAt === candidate.acceptedAt &&
+          sameTodo(entry.mutation.optimisticTodo, candidate.mutation.optimisticTodo)
+        )
+      }))
+  )
+}
+
 /**
  * The browser's todo data: the confirmed list, the durable queue of changes
  * not yet confirmed, and the loop that sends them. Changes show immediately
@@ -142,20 +175,40 @@ export function createTodoStore(options: TodoStoreOptions) {
   let appliedRefresh = 0
   let state = buildState()
 
-  function buildState(): TodoStoreState {
+  function setPending(nextPending: QueuedTodoMutationEntry[]) {
+    if (!samePendingList(pending, nextPending)) {
+      pending = nextPending
+    }
+  }
+
+  function buildState(previousTodos?: Todo[]): TodoStoreState {
+    const todos =
+      previousTodos !== undefined && state.confirmed === confirmed && state.pending === pending
+        ? previousTodos
+        : mergeTodoReadModel(confirmed ?? [], pending, previousTodos)
+
     return {
       confirmed,
       confirmedSource,
       isFlushing,
       lastError,
       pending,
-      todos: mergeTodoReadModel(confirmed ?? [], pending),
+      todos,
     }
   }
 
   function emit() {
-    pending = queue.list(PARTITION)
-    state = buildState()
+    if (
+      state.confirmed === confirmed &&
+      state.confirmedSource === confirmedSource &&
+      state.isFlushing === isFlushing &&
+      sameError(state.lastError, lastError) &&
+      state.pending === pending
+    ) {
+      return
+    }
+
+    state = buildState(state.todos)
 
     for (const listener of listeners) {
       listener(state)
@@ -222,9 +275,15 @@ export function createTodoStore(options: TodoStoreOptions) {
 
       if (sequence > appliedRefresh) {
         appliedRefresh = sequence
-        confirmed = todos
+        const unchanged = confirmed !== null && sameTodoList(confirmed, todos)
+        const wasServer = confirmedSource === 'server'
+        if (!unchanged) {
+          confirmed = todos
+        }
         confirmedSource = 'server'
-        writeSnapshot(storage, todos)
+        if (!unchanged || !wasServer) {
+          writeSnapshot(storage, confirmed!)
+        }
         emit()
       }
 
@@ -242,7 +301,7 @@ export function createTodoStore(options: TodoStoreOptions) {
   }
 
   /** Sends queued changes in order, then confirms accepted ones with one refresh. */
-  async function flush(): Promise<void> {
+  async function flush(refreshQueue = true): Promise<void> {
     // Signing in again reloads the page, which starts a new store.
     if (isFlushing || !options.isOnline() || lastError?.kind === 'unauthorized') {
       return
@@ -254,13 +313,23 @@ export function createTodoStore(options: TodoStoreOptions) {
       return
     }
 
+    if (refreshQueue) {
+      setPending(queue.list(PARTITION))
+    }
+
+    if (pending.length === 0) {
+      clearRetryableError()
+      emit()
+      return
+    }
+
     clearScheduledRetry()
     isFlushing = true
     emit()
 
     try {
       for (;;) {
-        const next = queue.list(PARTITION).find((entry) => entry.state === 'queued')
+        const next = pending.find((entry) => entry.state === 'queued')
 
         if (!next) {
           break
@@ -281,11 +350,13 @@ export function createTodoStore(options: TodoStoreOptions) {
         }
 
         if (result.ok) {
-          queue.save({ ...next, acceptedAt: now(), state: 'accepted', updatedAt: now() })
+          setPending(
+            queue.save({ ...next, acceptedAt: now(), state: 'accepted', updatedAt: now() }),
+          )
         } else {
           // The server will never accept this change; keeping it would block
           // every change queued after it.
-          queue.remove(PARTITION, [next.mutation.mutationId])
+          setPending(queue.remove(PARTITION, [next.mutation.mutationId]))
           lastError = { kind: 'rejected', message: `A change was not saved: ${result.message}` }
         }
 
@@ -293,8 +364,7 @@ export function createTodoStore(options: TodoStoreOptions) {
       }
 
       // Only remove IDs already accepted when this refresh starts.
-      const accepted = queue
-        .list(PARTITION)
+      const accepted = pending
         .filter((entry) => entry.state === 'accepted')
         .map((entry) => entry.mutation.mutationId)
 
@@ -306,7 +376,7 @@ export function createTodoStore(options: TodoStoreOptions) {
           return
         }
 
-        queue.remove(PARTITION, accepted)
+        setPending(queue.remove(PARTITION, accepted))
       }
 
       clearRetryableError()
@@ -317,27 +387,29 @@ export function createTodoStore(options: TodoStoreOptions) {
 
     // Changes queued while this pass was confirming (after its send loop)
     // still need a pass of their own.
-    const leftover = queue.list(PARTITION).some((entry) => entry.state === 'queued')
+    const leftover = pending.some((entry) => entry.state === 'queued')
     if (leftover && lastError?.kind !== 'retryable') {
-      await flush()
+      await flush(false)
     }
   }
 
   function enqueue(mutation: QueuedTodoMutation) {
     const queuedAt = now()
 
-    queue.save({
-      acceptedAt: null,
-      mutation,
-      partitionKey: PARTITION,
-      queuedAt,
-      state: 'queued',
-      updatedAt: queuedAt,
-    })
+    setPending(
+      queue.save({
+        acceptedAt: null,
+        mutation,
+        partitionKey: PARTITION,
+        queuedAt,
+        state: 'queued',
+        updatedAt: queuedAt,
+      }),
+    )
     clearRetryableError()
     clearScheduledRetry()
     emit()
-    void flush()
+    void flush(false)
   }
 
   function findTodo(id: string): Todo {
@@ -390,18 +462,18 @@ export function createTodoStore(options: TodoStoreOptions) {
     /** Loads the list and sends anything left in the queue from earlier. */
     start: async () => {
       await refresh()
-      emit()
       await flush()
     },
 
     refresh,
-    flush,
+    flush: () => flush(),
 
     /** Sends again now, resetting the automatic retry count. */
     retry: () => {
       clearRetryableError()
+      const result = flush()
       emit()
-      return flush()
+      return result
     },
 
     dismissError: () => {
@@ -411,14 +483,13 @@ export function createTodoStore(options: TodoStoreOptions) {
 
     handleOnline: () => {
       clearRetryableError()
-      emit()
       void refresh()
       void flush()
+      emit()
     },
 
     handleOffline: () => {
       clearScheduledRetry()
-      emit()
     },
 
     createTodo: (label: string, week: Week | null, id: string = crypto.randomUUID()) => {

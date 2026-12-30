@@ -4,7 +4,7 @@ import type { JSX } from '@solidjs/web'
 import type { Todo } from '@/db/collections'
 import type { TodoChanges } from '@/lib/todo-store'
 import { getSchedule, type Schedule } from '@/lib/views'
-import { formatWeek, todoWeek, type Week } from '@/lib/weeks'
+import { formatWeek, sameWeek, todoWeek, type Week } from '@/lib/weeks'
 
 const scheduleTones: Record<Schedule, { card: string; dot: string; badge: string }> = {
   backlog: {
@@ -56,7 +56,7 @@ export default function TodoItem(props: TodoItemProps) {
   let input: HTMLTextAreaElement | undefined
   let editButton: HTMLButtonElement | undefined
 
-  const week = createMemo(() => todoWeek(props.todo))
+  const week = createMemo(() => todoWeek(props.todo), { equals: sameWeek })
   const schedule = createMemo(() => getSchedule(week(), props.currentWeek))
   const tone = () => scheduleTones[schedule()]
   const scheduleBadge = () => {

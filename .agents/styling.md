@@ -13,7 +13,10 @@
 
 - Browser todo labels: 1 to 500 characters after trimming, any text (links and
   Unicode included). The server enforces this in
-  `src/lib/todo-mutation-intent.ts`; forms mirror it with `maxlength` and `todoLabelSchema`.
+  `src/lib/todo-mutation-intent.ts`; the composer (`src/components/NewTodoForm.tsx`)
+  validates on submit with `todoLabelSchema` without `maxlength` so shared text
+  over 500 characters stays editable, inline edits (`src/components/TodoItem.tsx`)
+  use `maxlength={500}`, and `src/lib/todo-store.ts` enforces 1 to 500 characters.
 - MCP limits supplied labels to 250 characters. Updates that omit the label
   must still work on existing longer todos.
 

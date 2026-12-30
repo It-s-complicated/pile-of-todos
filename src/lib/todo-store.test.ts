@@ -460,4 +460,48 @@ describe('createTodoStore', () => {
     ])
     expect(reloaded.store.getState().pending).toEqual([])
   })
+
+  it('skips redundant notifications on unchanged refreshes and keeps todos stable across status changes', async () => {
+    const { network, store } = harness
+    const id = store.createTodo('Keep steady', null)
+    await settle()
+
+    const stableTodos = store.getState().todos
+    let notifications = 0
+    const unsubscribe = store.subscribe(() => {
+      notifications += 1
+    })
+
+    await store.refresh()
+    await store.flush()
+    store.handleOffline()
+    expect(notifications).toBe(0)
+    expect(store.getState().todos).toBe(stableTodos)
+
+    // A retryable send error changes sync status without rebuilding the unchanged list.
+    network.reachable = false
+    store.updateTodo(id, { done: true })
+    const afterOptimistic = store.getState().todos
+    await settle()
+
+    expect(store.getState().lastError?.kind).toBe('retryable')
+    expect(store.getState().todos).toBe(afterOptimistic)
+
+    store.dismissError()
+    expect(store.getState().lastError).toBeNull()
+    expect(store.getState().todos).toBe(afterOptimistic)
+    unsubscribe()
+  })
+
+  it('flushes mutations queued in shared storage by another tab', async () => {
+    const { storage, db, store } = harness
+    const otherTab = createHarness(storage, db)
+    otherTab.network.online = false
+    otherTab.store.createTodo('From another tab', null)
+
+    await store.flush()
+
+    expect(labels(listTodos(db))).toEqual(['From another tab'])
+    expect(store.getState().pending).toEqual([])
+  })
 })
