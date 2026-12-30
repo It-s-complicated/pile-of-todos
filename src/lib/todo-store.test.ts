@@ -461,35 +461,29 @@ describe('createTodoStore', () => {
     expect(reloaded.store.getState().pending).toEqual([])
   })
 
-  it('skips redundant notifications on unchanged refreshes and keeps todos stable across status changes', async () => {
-    const { network, store } = harness
-    const id = store.createTodo('Keep steady', null)
+  it('does not rewrite the confirmed snapshot on an unchanged refresh or enter syncing on an empty flush', async () => {
+    const { storage, store } = harness
+    store.createTodo('Keep steady', null)
     await settle()
 
-    const stableTodos = store.getState().todos
-    let notifications = 0
-    const unsubscribe = store.subscribe(() => {
-      notifications += 1
+    const originalSetItem = storage.setItem.bind(storage)
+    let snapshotWrites = 0
+    storage.setItem = (key, value) => {
+      if (key === 'pile-of-todos-confirmed-todos') snapshotWrites += 1
+      originalSetItem(key, value)
+    }
+
+    const sawFlushing: boolean[] = []
+    const unsubscribe = store.subscribe((next) => {
+      sawFlushing.push(next.isFlushing)
     })
 
     await store.refresh()
     await store.flush()
-    store.handleOffline()
-    expect(notifications).toBe(0)
-    expect(store.getState().todos).toBe(stableTodos)
 
-    // A retryable send error changes sync status without rebuilding the unchanged list.
-    network.reachable = false
-    store.updateTodo(id, { done: true })
-    const afterOptimistic = store.getState().todos
-    await settle()
-
-    expect(store.getState().lastError?.kind).toBe('retryable')
-    expect(store.getState().todos).toBe(afterOptimistic)
-
-    store.dismissError()
-    expect(store.getState().lastError).toBeNull()
-    expect(store.getState().todos).toBe(afterOptimistic)
+    expect(snapshotWrites).toBe(0)
+    expect(sawFlushing).not.toContain(true)
+    expect(getSyncSummary(store.getState(), true).status).toBe('synced')
     unsubscribe()
   })
 
@@ -503,5 +497,28 @@ describe('createTodoStore', () => {
 
     expect(labels(listTodos(db))).toEqual(['From another tab'])
     expect(store.getState().pending).toEqual([])
+  })
+
+  it('clears stale pending overlays on refresh after another tab flushes shared storage', async () => {
+    const { network, storage, db, store } = harness
+    const id = store.createTodo('Original', null)
+    await settle()
+
+    network.reachable = false
+    store.updateTodo(id, { label: 'Tab A edit', done: false })
+    await settle()
+    expect(store.getState().pending).toHaveLength(1)
+
+    const otherTab = createHarness(storage, db)
+    await otherTab.store.start()
+    await settle()
+    otherTab.store.updateTodo(id, { label: 'Newer edit', done: true })
+    await settle()
+
+    network.reachable = true
+    await store.refresh()
+
+    expect(store.getState().pending).toEqual([])
+    expect(store.getState().todos).toMatchObject([{ id, label: 'Newer edit', done: true }])
   })
 })

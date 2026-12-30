@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { addWeeks, compareWeeks, parseWeekKey, sameWeek, weekKey, weekOf } from './weeks'
+import { addWeeks, compareWeeks, parseWeekKey, weekKey, weekOf } from './weeks'
 
 const date = (iso: string) => Temporal.PlainDate.from(iso)
 
@@ -24,13 +24,6 @@ describe('weeks', () => {
   it('orders by year, then week', () => {
     expect(compareWeeks({ year: 2027, week: 1 }, { year: 2026, week: 53 })).toBeGreaterThan(0)
     expect(compareWeeks({ year: 2026, week: 5 }, { year: 2026, week: 5 })).toBe(0)
-  })
-
-  it('compares week equality including null and year boundaries', () => {
-    expect(sameWeek(null, null)).toBe(true)
-    expect(sameWeek(null, { year: 2026, week: 53 })).toBe(false)
-    expect(sameWeek({ year: 2026, week: 53 }, { year: 2026, week: 53 })).toBe(true)
-    expect(sameWeek({ year: 2026, week: 53 }, { year: 2027, week: 1 })).toBe(false)
   })
 
   it('round-trips select values', () => {

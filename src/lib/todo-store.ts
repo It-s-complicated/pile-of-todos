@@ -8,7 +8,7 @@ import type {
 } from '@/lib/offline-todo-mutation-queue'
 import type { TodoMutationIntent, TodoMutationResult } from '@/lib/todo-mutation-intent'
 import { isStaleClient } from '@/lib/stale-client'
-import { mergeTodoReadModel, sameTodo } from '@/lib/todo-read-model-overlay'
+import { mergeTodoReadModel } from '@/lib/todo-read-model-overlay'
 import { isUnauthorized } from '@/lib/unauthorized'
 import { weekFields, type Week } from '@/lib/weeks'
 
@@ -88,11 +88,13 @@ function readSnapshot(storage: Storage | null): Todo[] | null {
   }
 }
 
-function writeSnapshot(storage: Storage | null, todos: Todo[]) {
+function writeSnapshot(storage: Storage | null, json: string): boolean {
   try {
-    storage?.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(todos))
+    storage?.setItem(SNAPSHOT_STORAGE_KEY, json)
+    return true
   } catch {
     // A full or blocked storage only costs the offline start.
+    return false
   }
 }
 
@@ -108,39 +110,6 @@ function toIntent(mutation: QueuedTodoMutation, deviceId: string): TodoMutationI
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback
-}
-
-function sameTodoList(left: readonly Todo[], right: readonly Todo[]): boolean {
-  return left.length === right.length && left.every((todo, index) => sameTodo(todo, right[index]!))
-}
-
-function sameError(left: TodoStoreError | null, right: TodoStoreError | null): boolean {
-  return (
-    left === right ||
-    (left !== null && right !== null && left.kind === right.kind && left.message === right.message)
-  )
-}
-
-function samePendingList(
-  left: readonly QueuedTodoMutationEntry[],
-  right: readonly QueuedTodoMutationEntry[],
-): boolean {
-  return (
-    left === right ||
-    (left.length === right.length &&
-      left.every((entry, index) => {
-        const candidate = right[index]!
-        return (
-          entry.partitionKey === candidate.partitionKey &&
-          entry.mutation.mutationId === candidate.mutation.mutationId &&
-          entry.state === candidate.state &&
-          entry.queuedAt === candidate.queuedAt &&
-          entry.updatedAt === candidate.updatedAt &&
-          entry.acceptedAt === candidate.acceptedAt &&
-          sameTodo(entry.mutation.optimisticTodo, candidate.mutation.optimisticTodo)
-        )
-      }))
-  )
 }
 
 /**
@@ -173,42 +142,22 @@ export function createTodoStore(options: TodoStoreOptions) {
   let cancelRetry: (() => void) | null = null
   let refreshSequence = 0
   let appliedRefresh = 0
+  let lastSnapshotJson: string | null = null
   let state = buildState()
 
-  function setPending(nextPending: QueuedTodoMutationEntry[]) {
-    if (!samePendingList(pending, nextPending)) {
-      pending = nextPending
-    }
-  }
-
-  function buildState(previousTodos?: Todo[]): TodoStoreState {
-    const todos =
-      previousTodos !== undefined && state.confirmed === confirmed && state.pending === pending
-        ? previousTodos
-        : mergeTodoReadModel(confirmed ?? [], pending, previousTodos)
-
+  function buildState(): TodoStoreState {
     return {
       confirmed,
       confirmedSource,
       isFlushing,
       lastError,
       pending,
-      todos,
+      todos: mergeTodoReadModel(confirmed ?? [], pending),
     }
   }
 
   function emit() {
-    if (
-      state.confirmed === confirmed &&
-      state.confirmedSource === confirmedSource &&
-      state.isFlushing === isFlushing &&
-      sameError(state.lastError, lastError) &&
-      state.pending === pending
-    ) {
-      return
-    }
-
-    state = buildState(state.todos)
+    state = buildState()
 
     for (const listener of listeners) {
       listener(state)
@@ -253,12 +202,15 @@ export function createTodoStore(options: TodoStoreOptions) {
     }
   }
 
-  function clearRetryableError() {
+  function clearRetryableError(): boolean {
     retryCount = 0
 
     if (lastError?.kind === 'retryable') {
       lastError = null
+      return true
     }
+
+    return false
   }
 
   /**
@@ -275,14 +227,12 @@ export function createTodoStore(options: TodoStoreOptions) {
 
       if (sequence > appliedRefresh) {
         appliedRefresh = sequence
-        const unchanged = confirmed !== null && sameTodoList(confirmed, todos)
-        const wasServer = confirmedSource === 'server'
-        if (!unchanged) {
-          confirmed = todos
-        }
+        confirmed = todos
         confirmedSource = 'server'
-        if (!unchanged || !wasServer) {
-          writeSnapshot(storage, confirmed!)
+        pending = queue.list(PARTITION)
+        const snapshotJson = JSON.stringify(todos)
+        if (snapshotJson !== lastSnapshotJson && writeSnapshot(storage, snapshotJson)) {
+          lastSnapshotJson = snapshotJson
         }
         emit()
       }
@@ -313,17 +263,17 @@ export function createTodoStore(options: TodoStoreOptions) {
       return
     }
 
+    clearScheduledRetry()
+
     if (refreshQueue) {
-      setPending(queue.list(PARTITION))
+      pending = queue.list(PARTITION)
     }
 
     if (pending.length === 0) {
-      clearRetryableError()
-      emit()
+      if (clearRetryableError()) emit()
       return
     }
 
-    clearScheduledRetry()
     isFlushing = true
     emit()
 
@@ -350,13 +300,11 @@ export function createTodoStore(options: TodoStoreOptions) {
         }
 
         if (result.ok) {
-          setPending(
-            queue.save({ ...next, acceptedAt: now(), state: 'accepted', updatedAt: now() }),
-          )
+          pending = queue.save({ ...next, acceptedAt: now(), state: 'accepted', updatedAt: now() })
         } else {
           // The server will never accept this change; keeping it would block
           // every change queued after it.
-          setPending(queue.remove(PARTITION, [next.mutation.mutationId]))
+          pending = queue.remove(PARTITION, [next.mutation.mutationId])
           lastError = { kind: 'rejected', message: `A change was not saved: ${result.message}` }
         }
 
@@ -376,7 +324,7 @@ export function createTodoStore(options: TodoStoreOptions) {
           return
         }
 
-        setPending(queue.remove(PARTITION, accepted))
+        pending = queue.remove(PARTITION, accepted)
       }
 
       clearRetryableError()
@@ -396,16 +344,14 @@ export function createTodoStore(options: TodoStoreOptions) {
   function enqueue(mutation: QueuedTodoMutation) {
     const queuedAt = now()
 
-    setPending(
-      queue.save({
-        acceptedAt: null,
-        mutation,
-        partitionKey: PARTITION,
-        queuedAt,
-        state: 'queued',
-        updatedAt: queuedAt,
-      }),
-    )
+    pending = queue.save({
+      acceptedAt: null,
+      mutation,
+      partitionKey: PARTITION,
+      queuedAt,
+      state: 'queued',
+      updatedAt: queuedAt,
+    })
     clearRetryableError()
     clearScheduledRetry()
     emit()
@@ -470,22 +416,23 @@ export function createTodoStore(options: TodoStoreOptions) {
 
     /** Sends again now, resetting the automatic retry count. */
     retry: () => {
-      clearRetryableError()
+      const cleared = clearRetryableError()
       const result = flush()
-      emit()
+      if (cleared && !isFlushing && lastError === null) emit()
       return result
     },
 
     dismissError: () => {
+      if (lastError === null) return
       lastError = null
       emit()
     },
 
     handleOnline: () => {
-      clearRetryableError()
+      const cleared = clearRetryableError()
       void refresh()
       void flush()
-      emit()
+      if (cleared && !isFlushing && lastError === null) emit()
     },
 
     handleOffline: () => {
