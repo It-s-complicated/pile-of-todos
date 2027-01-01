@@ -105,8 +105,6 @@ skills:
   load: "node_modules/solid-js/skills/reactivity-diagnostics/SKILL.md"
 - task: "verifying Solid reactivity or investigating unnecessary recomputations"
   load: "node_modules/@solidjs/diagnostics/skills/agent-loops/SKILL.md"
-- task: "working on Valibot schemas or transport validation"
-  load: ".agents/skills/valibot/SKILL.md"
 
 # Using Vite+, the Unified Toolchain for the Web
 

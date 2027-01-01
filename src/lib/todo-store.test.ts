@@ -460,4 +460,85 @@ describe('createTodoStore', () => {
     ])
     expect(reloaded.store.getState().pending).toEqual([])
   })
+
+  it('does not rewrite the confirmed snapshot on an unchanged refresh or enter syncing on an empty flush', async () => {
+    const { storage, store } = harness
+    store.createTodo('Keep steady', null)
+    await settle()
+
+    const originalSetItem = storage.setItem.bind(storage)
+    let snapshotWrites = 0
+    storage.setItem = (key, value) => {
+      if (key === 'pile-of-todos-confirmed-todos') snapshotWrites += 1
+      originalSetItem(key, value)
+    }
+
+    const sawFlushing: boolean[] = []
+    const unsubscribe = store.subscribe((next) => {
+      sawFlushing.push(next.isFlushing)
+    })
+
+    await store.refresh()
+    await store.flush()
+
+    expect(snapshotWrites).toBe(0)
+    expect(sawFlushing).not.toContain(true)
+    expect(getSyncSummary(store.getState(), true).status).toBe('synced')
+    unsubscribe()
+  })
+
+  it('flushes mutations queued in shared storage by another tab', async () => {
+    const { storage, db, store } = harness
+    const otherTab = createHarness(storage, db)
+    otherTab.network.online = false
+    otherTab.store.createTodo('From another tab', null)
+
+    await store.flush()
+
+    expect(labels(listTodos(db))).toEqual(['From another tab'])
+    expect(store.getState().pending).toEqual([])
+  })
+
+  it('clears stale pending overlays on refresh after another tab flushes shared storage', async () => {
+    const { network, storage, db, store } = harness
+    const id = store.createTodo('Original', null)
+    await settle()
+
+    network.reachable = false
+    store.updateTodo(id, { label: 'Tab A edit', done: false })
+    await settle()
+    expect(store.getState().pending).toHaveLength(1)
+
+    const otherTab = createHarness(storage, db)
+    await otherTab.store.start()
+    await settle()
+    otherTab.store.updateTodo(id, { label: 'Newer edit', done: true })
+    await settle()
+
+    network.reachable = true
+    await store.refresh()
+
+    expect(store.getState().pending).toEqual([])
+    expect(store.getState().todos).toMatchObject([{ id, label: 'Newer edit', done: true }])
+  })
+
+  it('clears stale pending state on flush after another tab drains shared storage', async () => {
+    const { network, storage, db, store } = harness
+    network.online = false
+    store.createTodo('Queued offline', null)
+    expect(store.getState().pending).toHaveLength(1)
+
+    const otherTab = createHarness(storage, db)
+    await otherTab.store.start()
+    await settle()
+
+    network.online = true
+    await store.flush()
+
+    expect(store.getState().pending).toEqual([])
+    expect(getSyncSummary(store.getState(), true)).toMatchObject({
+      pendingCount: 0,
+      canRetry: false,
+    })
+  })
 })

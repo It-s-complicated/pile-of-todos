@@ -18,7 +18,7 @@ For historical context, see the [migration plan](docs/plans/2026-11-22-supabase-
 
 Install Pile of Todos from Chrome, then choose it from another app's **Share** menu. Shared titles, text, and URLs open in an editable composer; sharing never creates a task automatically. New shared tasks default to the backlog. File and image sharing are not supported.
 
-Sign-in is required before the create form is shown. While signed out, the incoming share URL stays intact and is used as the return URL for sign-in. After authentication, shared content populates the existing create form directly and the share parameters are removed. The form keeps edits in memory; reloading clears unsaved edits. Saving resets the form and uses the existing offline-capable mutation queue. Content over 500 characters stays intact for editing and must be shortened before saving.
+Sign-in is required before the create form is shown. While signed out, the incoming share URL stays intact as the return URL for sign-in when the encoded path is at most 2000 characters (longer return paths fall back to `/current`). After authentication, shared content populates the existing create form directly and the share parameters are removed. The form keeps edits in memory; reloading clears unsaved edits. Saving resets the form and uses the existing offline-capable mutation queue. Content over 500 characters stays intact for editing and must be shortened before saving.
 
 Existing Android installations may take time to pick up manifest changes. If the app does not appear in the share sheet after deployment, reopen it online and allow the installed app to update; reinstall if necessary. Support depends on the browser and installation method.
 
@@ -120,7 +120,7 @@ on the first call and reuse it with the same client ID on every retry.
 
 ## How it fits together
 
-- `src/routes/`: file routes. `.tsx` files are pages rendered in the browser (one per lane; `/` and unknown paths go to `/current`); `.ts` files under `api/` are HTTP handlers (`/api/health`, `/api/events`, `/api/mcp`).
+- `src/routes/`: file routes. `.tsx` files are pages rendered in the browser (one per lane plus `/auth/callback`; `/` and unknown paths go to `/current`); `.ts` files under `api/` are HTTP handlers (`/api/health`, `/api/events`, `/api/mcp`).
 - `src/components/`: the UI. `AppShell` holds the header, lane title, sync error and the composer (`NewTodoForm`) around the routed lane (`TodoLane` → `TodoList` → `TodoItem`).
 - `src/lib/views.ts`: the six lanes in one table: path, label, titles, empty state and filter.
 - `src/lib/todo-store.ts`: the browser's todo data. Changes show at once, wait in a localStorage queue, are sent in order with retries, and stay overlaid until the server's list confirms them. The last list is cached so the app opens offline. `src/lib/todos.ts` exposes it to components as Solid signals (`useTodos()`).

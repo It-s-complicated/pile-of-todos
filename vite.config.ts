@@ -11,9 +11,9 @@ const pwa = VitePWA({
   // otherwise use the top-level outDir (dist).
   outDir: 'dist/client',
   registerType: 'autoUpdate',
-  // src/client-setup.ts registers the worker: start mode has no authored
-  // index.html to inject a script into, and plain registration avoids the
-  // workbox-window dependency.
+  // src/client-setup.ts calls registerAppUpdates() in src/lib/app-update.ts to
+  // register the worker: start mode has no authored index.html to inject a
+  // script into, and plain registration avoids the workbox-window dependency.
   injectRegister: false,
   includeAssets: ['favicon.svg', 'icon.svg'],
   workbox: {

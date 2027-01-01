@@ -208,26 +208,33 @@ export function createOfflineTodoMutationQueue(options: OfflineTodoMutationQueue
   }
 
   function writeAll(entries: QueuedTodoMutationEntry[]) {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(sortEntries(entries)))
+    const sorted = sortEntries(entries)
+    storage?.setItem(STORAGE_KEY, JSON.stringify(sorted))
+    return sorted
+  }
+
+  function entriesForPartition(entries: QueuedTodoMutationEntry[], partitionKey: string) {
+    return entries.filter((entry) => entry.partitionKey === partitionKey)
   }
 
   return {
     list(partitionKey: string) {
-      return sortEntries(readAll().filter((entry) => entry.partitionKey === partitionKey))
+      return sortEntries(entriesForPartition(readAll(), partitionKey))
     },
     remove(partitionKey: string, mutationIds: readonly string[]) {
       const ids = new Set(mutationIds)
-      writeAll(
+      const sorted = writeAll(
         readAll().filter(
           (entry) => entry.partitionKey !== partitionKey || !ids.has(entry.mutation.mutationId),
         ),
       )
+      return entriesForPartition(sorted, partitionKey)
     },
     save(entry: QueuedTodoMutationEntry) {
       const nextEntries = readAll().filter((candidate) => !isSameEntry(candidate, entry))
 
       nextEntries.push(entry)
-      writeAll(nextEntries)
+      return entriesForPartition(writeAll(nextEntries), entry.partitionKey)
     },
   }
 }

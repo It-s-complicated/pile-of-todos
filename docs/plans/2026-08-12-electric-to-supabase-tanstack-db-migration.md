@@ -1,13 +1,13 @@
 ---
-status: implemented-pending-rollout
-updated: 2026-08-12
+status: historical
+updated: 2026-12-30
 ---
 
 # Electric to Supabase TanStack DB Migration Plan
 
-> Repository implementation completed on 2026-08-12. Applying the database
-> migrations, validating two authenticated browser sessions, soaking the deploy,
-> and retiring hosted Electric resources remain rollout operations.
+> Historical record. Superseded by the
+> [Supabase to Coolify SQLite migration plan](2026-11-22-supabase-to-coolify-sqlite-migration.md);
+> see [README.md](../../README.md) for the current SolidJS 2 + SQLite architecture.
 
 ## Goal
 
